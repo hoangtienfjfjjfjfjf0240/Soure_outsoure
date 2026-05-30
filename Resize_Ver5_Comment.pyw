@@ -1,0 +1,2054 @@
+# -*- coding: utf-8 -*-
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk, colorchooser
+import os
+import subprocess
+import json
+import threading
+import shutil
+import sys
+import requests
+import time
+import re
+from urllib.parse import quote
+from datetime import datetime, timedelta
+import tkinterdnd2 as dnd
+
+# ---- DPI aware (Windows) ----
+if sys.platform == "win32":
+    try:
+        from ctypes import windll
+        windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        pass
+
+# clipboard (tuỳ chọn)
+try:
+    import pyperclip
+except Exception:
+    pyperclip = None
+
+# ---- GCS (tuỳ chọn) ----
+try:
+    from google.cloud import storage
+except Exception:
+    storage = None
+
+# ---- Google Drive (optional) ----
+try:
+    from google.oauth2 import service_account
+    from google.auth.transport.requests import AuthorizedSession
+except Exception:
+    service_account = None
+    AuthorizedSession = None
+
+APP_TITLE = "Auto Workflow Tool – UNC + NMS Multi-Stream GCS"
+CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+
+def app_base_dir():
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.abspath(__file__))
+
+BASE_DIR = app_base_dir()
+CONFIG_FILE = os.path.join(BASE_DIR, "config.json")
+CUSTOM_LINKS_FILE = os.path.join(BASE_DIR, "custom_links.json")
+
+def bundled_exe(name):
+    exe_name = f"{name}.exe" if os.name == "nt" else name
+    candidates = [
+        os.path.join(BASE_DIR, "bin", exe_name),
+        os.path.join(BASE_DIR, exe_name),
+        exe_name,
+        name,
+    ]
+    return next((p for p in candidates if os.path.isfile(p)), exe_name)
+
+FFMPEG_EXE = bundled_exe("ffmpeg")
+FFPROBE_EXE = bundled_exe("ffprobe")
+
+def ffmpeg_path_hint():
+    return (
+        f"ffmpeg: {FFMPEG_EXE}\n"
+        f"ffprobe: {FFPROBE_EXE}"
+    )
+
+def compact_error_text(text, limit=1800):
+    text = (text or "").strip()
+    if len(text) <= limit:
+        return text
+    return text[:limit] + "\n..."
+
+# ----------------- GLOBALS -----------------
+config, custom_links = {}, {}
+cancel_flag = False
+skip_current_flag = False
+current_ffmpeg_process = None
+link_widgets = []
+input_dirs = []
+drive_import_dirs = []
+drive_video_metadata = {}
+drive_rendered_output_dirs = []
+internal_unc_links = []
+cloud_console_links = []
+_dirty = False
+_selected_app_set = set()
+_app_check_vars = {}
+
+# --- CẤU HÌNH TÊN LUỒNG ---
+gcs_streams_map = {
+    "Meta": "",
+    "Google": ""
+}
+
+# Danh sách kênh mặc định
+DEFAULT_GOOGLE_CHANNELS = ["Application Tools T1", "Application Review"]
+current_google_channels = []
+DRIVE_SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]
+VIDEO_EXTS = (".mp4", ".mov", ".avi", ".mkv")
+
+# ----------------- LOAD/SAVE -----------------
+def load_config():
+    global config, gcs_streams_map, current_google_channels
+    try:
+        with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+            config = json.load(f)
+    except Exception:
+        config = {}
+
+    # Defaults
+    if "input_folders" not in config: config["input_folders"] = []
+    if "output_folder" not in config: config["output_folder"] = ""
+    if "mode" not in config: config["mode"] = "8_sizes"
+    if "bg_style" not in config: config["bg_style"] = "color"
+    if "color_color" not in config: config["color_color"] = "#FEFBE7"
+    if "blur_value" not in config: config["blur_value"] = "30"
+    if "move_destination" not in config: config["move_destination"] = ""
+    if "user_email" not in config: config["user_email"] = ""
+    if "asana_field_gid" not in config: config["asana_field_gid"] = ""
+    if "asana_option_gid" not in config: config["asana_option_gid"] = ""
+    config["use_asana"] = False
+    if "use_gcs" not in config: config["use_gcs"] = False
+    if "asana_pat_main" not in config: config["asana_pat_main"] = ""
+    local_creds = os.path.join(BASE_DIR, "config222.json")
+    if "gcs_credentials_global" not in config: config["gcs_credentials_global"] = ""
+    if (not config.get("gcs_credentials_global") or not os.path.isfile(config.get("gcs_credentials_global", ""))) and os.path.isfile(local_creds):
+        config["gcs_credentials_global"] = local_creds
+    if "drive_download_root" not in config: config["drive_download_root"] = os.path.join(BASE_DIR, "drive_downloads")
+    if "drive_auto_rename" not in config: config["drive_auto_rename"] = False
+    
+    # Parent folder selected
+    if "gcs_google_parent_folder" not in config: config["gcs_google_parent_folder"] = "Application Tools T1"
+    
+    # List of saved channels
+    if "gcs_google_channels_list" not in config: 
+        config["gcs_google_channels_list"] = DEFAULT_GOOGLE_CHANNELS
+    
+    current_google_channels = config["gcs_google_channels_list"]
+
+    # Load GCS Streams data
+    loaded_streams = config.get("gcs_streams", {})
+    if "NMS Luồng 1" in loaded_streams: gcs_streams_map["Meta"] = loaded_streams["NMS Luồng 1"]
+    elif "Meta" in loaded_streams: gcs_streams_map["Meta"] = loaded_streams["Meta"]
+
+    if "NMS Luồng 2" in loaded_streams: gcs_streams_map["Google"] = loaded_streams["NMS Luồng 2"]
+    elif "Google" in loaded_streams: gcs_streams_map["Google"] = loaded_streams["Google"]
+    
+    # Fallback legacy
+    old_bucket = config.get("gcs_bucket_global", "")
+    if old_bucket and not gcs_streams_map["Meta"]:
+        gcs_streams_map["Meta"] = old_bucket
+
+def save_config_data(data):
+    data["gcs_streams"] = gcs_streams_map
+    data["gcs_google_channels_list"] = current_google_channels
+    with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=4, ensure_ascii=False)
+
+def load_custom_links():
+    global custom_links
+    try:
+        with open(CUSTOM_LINKS_FILE, "r", encoding="utf-8") as f:
+            custom_links = json.load(f)
+    except Exception:
+        custom_links = {}
+
+def save_custom_links():
+    with open(CUSTOM_LINKS_FILE, "w", encoding="utf-8") as f:
+        json.dump(custom_links, f, indent=4, ensure_ascii=False)
+
+# ----------------- MISC HELPERS -----------------
+def get_video_duration(path):
+    try:
+        cmd = [
+            FFPROBE_EXE, "-v", "error", "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1", path
+        ]
+        result = subprocess.run(cmd, capture_output=True, text=True, creationflags=CREATE_NO_WINDOW)
+        if result.returncode != 0:
+            err = compact_error_text(result.stderr)
+            messagebox.showwarning(
+                "FFprobe",
+                f"Không đọc được thời lượng video:\n{path}\n\n{err}\n\n{ffmpeg_path_hint()}"
+            )
+            return 0
+        duration = float(result.stdout.strip())
+        return int(round(duration))
+    except Exception as e:
+        messagebox.showwarning(
+            "FFprobe",
+            f"Không chạy được ffprobe:\n{path}\n\n{e}\n\n{ffmpeg_path_hint()}"
+        )
+        return 0
+
+def mark_dirty(*_):
+    global _dirty
+    _dirty = True
+    update_summary()
+
+def copy_to_clipboard(s):
+    if not pyperclip:
+        messagebox.showinfo("Clipboard", s)
+        return
+    try:
+        pyperclip.copy(s)
+    except Exception as e:
+        messagebox.showwarning("Clipboard", f"Không thể sao chép:\n{e}")
+
+def parse_drop_paths(data: str):
+    raw = data.strip()
+    paths, buf, in_brace = [], "", False
+    for ch in raw:
+        if ch == '{': in_brace = True; buf = ""
+        elif ch == '}':
+            in_brace = False
+            if buf: paths.append(buf); buf = ""
+        elif ch in ['\n',' '] and not in_brace:
+            if buf: paths.append(buf); buf = ""
+        else: buf += ch
+    if buf: paths.append(buf)
+    return [p for p in paths if os.path.isdir(p)]
+
+def set_output_path_from_drop(event):
+    paths = parse_drop_paths(event.data)
+    if paths:
+        output_var.set(paths[0])
+
+def sanitize_filename(name):
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name or "untitled")
+    name = re.sub(r"\s+", " ", name).strip()
+    return name[:180] or "untitled"
+
+def extract_drive_id(link):
+    link = (link or "").strip()
+    patterns = [
+        (r"/folders/([A-Za-z0-9_-]+)", "folder"),
+        (r"/file/d/([A-Za-z0-9_-]+)", "file"),
+        (r"[?&]id=([A-Za-z0-9_-]+)", "unknown"),
+    ]
+    for pattern, kind in patterns:
+        m = re.search(pattern, link)
+        if m:
+            return m.group(1), kind
+    if re.fullmatch(r"[A-Za-z0-9_-]{20,}", link):
+        return link, "unknown"
+    return None, None
+
+def parse_drive_links(raw_text):
+    raw_text = (raw_text or "").strip()
+    if not raw_text:
+        return []
+    urls = re.findall(r"https?://[^\s,;\"'<>]+", raw_text)
+    candidates = urls[:]
+    remainder = raw_text
+    for url in urls:
+        remainder = remainder.replace(url, " ")
+    candidates.extend(re.split(r"[\s,;]+", remainder))
+
+    links = []
+    for item in candidates:
+        item = item.strip().strip("\"'<>[](){}")
+        if not item:
+            continue
+        if "drive.google.com" in item or re.fullmatch(r"[A-Za-z0-9_-]{20,}", item):
+            if item not in links:
+                links.append(item)
+    return links
+
+def path_key(path):
+    return os.path.normcase(os.path.abspath(path))
+
+def initial_drive_asset_metadata(source_name):
+    stem = os.path.splitext(sanitize_filename(source_name))[0]
+    if "_" in stem:
+        theme, label = stem.split("_", 1)
+    else:
+        theme, label = stem, ""
+    return {
+        "source_name": source_name,
+        "theme": theme,
+        "label": label,
+        "date_code": datetime.now().strftime("%y%m%d"),
+    }
+
+def drive_asset_folder_name(metadata):
+    return sanitize_filename(
+        f"{metadata['date_code']}_{metadata['theme']}_{metadata['label']}"
+    )
+
+def drive_asset_file_name(metadata, size_suffix, duration_sec):
+    size_code = size_suffix.lstrip("_")
+    return sanitize_filename(
+        f"{metadata['theme']}_{metadata['label']}_{size_code}_{metadata['date_code']}"
+    ) + ".mp4"
+
+def make_drive_session(creds_path):
+    if not service_account or not AuthorizedSession:
+        raise RuntimeError("Chưa cài google-auth. Cài: pip install google-auth")
+    if not creds_path or not os.path.isfile(creds_path):
+        raise RuntimeError("Chưa chọn đúng Credentials JSON cho service account.")
+    creds = service_account.Credentials.from_service_account_file(creds_path, scopes=DRIVE_SCOPES)
+    return AuthorizedSession(creds)
+
+def drive_api_get(session, url, params=None, stream=False):
+    r = session.get(url, params=params or {}, stream=stream, timeout=60)
+    if r.status_code == 404:
+        raise RuntimeError("Không thấy file/folder Drive. Hãy share cho service account.")
+    if r.status_code == 403:
+        raise RuntimeError("Service account chưa có quyền đọc file/folder Drive hoặc Drive API chưa bật.")
+    r.raise_for_status()
+    return r
+
+def get_drive_file_meta(session, file_id):
+    url = f"https://www.googleapis.com/drive/v3/files/{file_id}"
+    params = {"fields": "id,name,mimeType,size", "supportsAllDrives": "true"}
+    return drive_api_get(session, url, params=params).json()
+
+def list_drive_folder_files(session, folder_id, rel_path=""):
+    files = []
+    page_token = None
+    while True:
+        query = f"'{folder_id}' in parents and trashed=false"
+        params = {
+            "q": query,
+            "fields": "nextPageToken,files(id,name,mimeType,size)",
+            "pageSize": 1000,
+            "supportsAllDrives": "true",
+            "includeItemsFromAllDrives": "true",
+        }
+        if page_token:
+            params["pageToken"] = page_token
+        data = drive_api_get(session, "https://www.googleapis.com/drive/v3/files", params=params).json()
+        for item in data.get("files", []):
+            name = sanitize_filename(item.get("name", "untitled"))
+            if item.get("mimeType") == "application/vnd.google-apps.folder":
+                files.extend(list_drive_folder_files(session, item["id"], os.path.join(rel_path, name)))
+            else:
+                item["_rel_path"] = rel_path
+                files.append(item)
+        page_token = data.get("nextPageToken")
+        if not page_token:
+            break
+    return files
+
+def is_drive_video(meta):
+    name = (meta.get("name") or "").lower()
+    mime = (meta.get("mimeType") or "").lower()
+    return name.endswith(VIDEO_EXTS) or mime.startswith("video/")
+
+def next_unique_path(path):
+    if not os.path.exists(path):
+        return path
+    base, ext = os.path.splitext(path)
+    i = 2
+    while True:
+        candidate = f"{base}_{i}{ext}"
+        if not os.path.exists(candidate):
+            return candidate
+        i += 1
+
+def drive_output_name(meta, index):
+    original = sanitize_filename(meta.get("name", f"drive_file_{index}"))
+    if not drive_auto_rename_var.get():
+        return original
+    app = sanitize_filename((get_selected_apps() or ["Drive"])[0])
+    date = datetime.now().strftime("%Y%m%d")
+    stem, ext = os.path.splitext(original)
+    return f"{app}_{date}_{index:03d}_{stem}{ext}"
+
+def download_drive_file(session, file_meta, dest_dir, index):
+    os.makedirs(dest_dir, exist_ok=True)
+    filename = drive_output_name(file_meta, index)
+    dest_path = next_unique_path(os.path.join(dest_dir, filename))
+    url = f"https://www.googleapis.com/drive/v3/files/{file_meta['id']}?alt=media&supportsAllDrives=true"
+    with drive_api_get(session, url, stream=True) as r, open(dest_path, "wb") as f:
+        for chunk in r.iter_content(chunk_size=1024 * 1024):
+            if cancel_flag:
+                raise RuntimeError("Đã hủy tải Drive.")
+            if chunk:
+                f.write(chunk)
+    return dest_path
+
+def folder_has_videos(path):
+    for dirpath, _, filenames in os.walk(path):
+        for filename in filenames:
+            if filename.lower().endswith(VIDEO_EXTS):
+                return True
+    return False
+
+def drive_input_dirs_from_download(batch_dir, folder_roots, direct_file_count):
+    inputs = []
+    for folder_root in folder_roots:
+        if not os.path.isdir(folder_root):
+            continue
+        child_dirs = [
+            os.path.join(folder_root, name)
+            for name in sorted(os.listdir(folder_root))
+            if os.path.isdir(os.path.join(folder_root, name))
+        ]
+        video_child_dirs = [p for p in child_dirs if folder_has_videos(p)]
+        if video_child_dirs:
+            inputs.extend(video_child_dirs)
+        elif folder_has_videos(folder_root):
+            inputs.append(folder_root)
+    if direct_file_count and folder_has_videos(batch_dir):
+        inputs.append(batch_dir)
+    unique = []
+    for path in inputs:
+        path = os.path.abspath(path)
+        if path not in unique:
+            unique.append(path)
+    return unique
+
+def download_drive_links(run_after=False, ask_after=False):
+    global cancel_flag, drive_video_metadata, drive_rendered_output_dirs
+    cancel_flag = False
+    started_workflow = False
+    links = parse_drive_links(drive_links_text.get("1.0", tk.END))
+    if not links:
+        messagebox.showwarning("Drive", "Chưa dán link Drive hợp lệ.")
+        return
+    creds_path = gcs_creds_global_var.get().strip()
+    root_dir = drive_download_root_var.get().strip() or os.path.join(BASE_DIR, "drive_downloads")
+    batch_dir = os.path.join(root_dir, datetime.now().strftime("%Y-%m-%d_%H-%M-%S"))
+    try:
+        set_ui_for_processing(True)
+        progress_status_label.config(text="Drive: Đang kết nối service account...")
+        root.update_idletasks()
+        session = make_drive_session(creds_path)
+        os.makedirs(batch_dir, exist_ok=True)
+
+        to_download = []
+        folder_roots = []
+        direct_file_count = 0
+        for link in links:
+            file_id, kind = extract_drive_id(link)
+            if not file_id:
+                raise RuntimeError(f"Link Drive không hợp lệ: {link}")
+            meta = get_drive_file_meta(session, file_id)
+            if meta.get("mimeType") == "application/vnd.google-apps.folder" or kind == "folder":
+                folder_name = sanitize_filename(meta.get("name", file_id))
+                folder_roots.append(os.path.join(batch_dir, folder_name))
+                progress_status_label.config(text=f"Drive: Quét folder {folder_name}...")
+                root.update_idletasks()
+                for item in list_drive_folder_files(session, file_id, folder_name):
+                    if is_drive_video(item):
+                        to_download.append(item)
+            elif is_drive_video(meta):
+                meta["_rel_path"] = ""
+                to_download.append(meta)
+                direct_file_count += 1
+
+        if not to_download:
+            raise RuntimeError("Không tìm thấy video trong các link Drive.")
+
+        downloaded = []
+        drive_video_metadata = {}
+        drive_rendered_output_dirs = []
+        for idx, meta in enumerate(to_download, start=1):
+            rel = meta.get("_rel_path", "")
+            dest_dir = os.path.join(batch_dir, rel) if rel else batch_dir
+            progress_status_label.config(text=f"Drive: Tải {idx}/{len(to_download)} - {meta.get('name','')}")
+            root.update_idletasks()
+            downloaded_path = download_drive_file(session, meta, dest_dir, idx)
+            downloaded.append(downloaded_path)
+            metadata = initial_drive_asset_metadata(meta.get("name", os.path.basename(downloaded_path)))
+            metadata["source_path"] = downloaded_path
+            drive_video_metadata[path_key(downloaded_path)] = metadata
+
+        import_dirs = drive_input_dirs_from_download(batch_dir, folder_roots, direct_file_count)
+        imported = import_dirs or [batch_dir]
+        replace_drive_input_paths(imported)
+        drive_import_status_var.set(f"Đã tải {len(downloaded)} video. Rà Theme / Label trước khi resize.")
+        progress_status_label.config(text=f"Drive: Đã tải {len(downloaded)} video, chờ duyệt tên.")
+        set_ui_for_processing(False)
+        started_workflow = True
+        root.after(0, lambda: open_drive_asset_editor(start_after_save=run_after))
+    except Exception as e:
+        messagebox.showerror("Drive", str(e))
+    finally:
+        if not started_workflow:
+            set_ui_for_processing(False)
+
+def open_drive_asset_editor(start_after_save=False):
+    records = sorted(
+        drive_video_metadata.items(),
+        key=lambda item: item[1].get("source_name", "").lower(),
+    )
+    if not records:
+        messagebox.showinfo("Drive", "Chưa có video Drive để rà tên.")
+        return
+
+    win = tk.Toplevel(root)
+    win.title("Rà tên output video Drive")
+    win.geometry("1180x560")
+    win.minsize(920, 420)
+    win.transient(root)
+    win.grab_set()
+
+    header = ttk.Frame(win, padding=(16, 14, 16, 8))
+    header.pack(fill="x")
+    ttk.Label(header, text="Rà tên output video Drive", font=("Segoe UI Semibold", 14)).pack(anchor="w")
+    ttk.Label(
+        header,
+        text="Mỗi video sẽ tạo 1 folder riêng và luôn render đủ 8 size. Label bao gồm cả Ver/POD.",
+        foreground="#626b7a",
+    ).pack(anchor="w", pady=(4, 0))
+
+    table = ttk.Frame(win, padding=(16, 4, 16, 6))
+    table.pack(fill="both", expand=True)
+    headings = ["Video nguồn", "Theme", "Label (gồm Ver / POD)", "Date (YYMMDD)", "Folder output"]
+    widths = [30, 18, 32, 14, 40]
+    for col, (label, width) in enumerate(zip(headings, widths)):
+        table.columnconfigure(col, weight=1 if col in (0, 2, 4) else 0)
+        ttk.Label(table, text=label, foreground="#626b7a", width=width).grid(
+            row=0, column=col, sticky="w", padx=(0, 8), pady=(0, 6))
+
+    canvas = tk.Canvas(table, borderwidth=0, highlightthickness=0, bg="#ffffff")
+    scrollbar = ttk.Scrollbar(table, orient="vertical", command=canvas.yview)
+    rows = ttk.Frame(canvas)
+    canvas.configure(yscrollcommand=scrollbar.set)
+    canvas.grid(row=1, column=0, columnspan=5, sticky="nsew")
+    scrollbar.grid(row=1, column=5, sticky="ns")
+    table.rowconfigure(1, weight=1)
+    canvas_window = canvas.create_window((0, 0), window=rows, anchor="nw")
+    rows.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+    canvas.bind("<Configure>", lambda e: canvas.itemconfigure(canvas_window, width=e.width))
+
+    editable_rows = []
+    for row_index, (video_key, metadata) in enumerate(records):
+        rows.columnconfigure(0, weight=1)
+        rows.columnconfigure(2, weight=1)
+        rows.columnconfigure(4, weight=1)
+        theme_var = tk.StringVar(value=metadata.get("theme", ""))
+        label_var = tk.StringVar(value=metadata.get("label", ""))
+        date_var = tk.StringVar(value=metadata.get("date_code", datetime.now().strftime("%y%m%d")))
+        preview_var = tk.StringVar()
+
+        def update_preview(*_, tv=theme_var, lv=label_var, dv=date_var, pv=preview_var):
+            pv.set(sanitize_filename(f"{dv.get().strip()}_{tv.get().strip()}_{lv.get().strip()}"))
+
+        for var in (theme_var, label_var, date_var):
+            var.trace_add("write", update_preview)
+        update_preview()
+
+        ttk.Label(rows, text=metadata.get("source_name", os.path.basename(video_key))).grid(
+            row=row_index, column=0, sticky="w", padx=(0, 8), pady=4)
+        ttk.Entry(rows, textvariable=theme_var, width=18).grid(
+            row=row_index, column=1, sticky="ew", padx=(0, 8), pady=4)
+        ttk.Entry(rows, textvariable=label_var, width=32).grid(
+            row=row_index, column=2, sticky="ew", padx=(0, 8), pady=4)
+        ttk.Entry(rows, textvariable=date_var, width=12).grid(
+            row=row_index, column=3, sticky="ew", padx=(0, 8), pady=4)
+        ttk.Label(rows, textvariable=preview_var, foreground="#2563eb").grid(
+            row=row_index, column=4, sticky="w", pady=4)
+        editable_rows.append((video_key, theme_var, label_var, date_var))
+
+    actions = ttk.Frame(win, padding=(16, 8, 16, 16))
+    actions.pack(fill="x")
+    ttk.Label(actions, text="Tên video: Theme_Label_Size_Date_OS_Seconds.mp4", foreground="#626b7a").pack(side="left")
+
+    def save_rows(and_run=False):
+        folders = set()
+        for video_key, theme_var, label_var, date_var in editable_rows:
+            theme = sanitize_filename(theme_var.get().strip()).strip("_ ")
+            label = sanitize_filename(label_var.get().strip()).strip("_ ")
+            date_code = date_var.get().strip()
+            if not theme or not label:
+                messagebox.showerror("Thiếu tên", "Theme và Label không được để trống.", parent=win)
+                return
+            if not re.fullmatch(r"\d{6}", date_code):
+                messagebox.showerror("Sai ngày", "Date phải theo dạng YYMMDD, ví dụ 260527.", parent=win)
+                return
+            proposed = sanitize_filename(f"{date_code}_{theme}_{label}").lower()
+            if proposed in folders:
+                messagebox.showerror("Trùng folder", "Hai video đang có cùng folder output. Hãy đổi Label.", parent=win)
+                return
+            folders.add(proposed)
+            drive_video_metadata[video_key].update({
+                "theme": theme,
+                "label": label,
+                "date_code": date_code,
+            })
+        drive_import_status_var.set(f"Đã duyệt tên {len(editable_rows)} video Drive - sẵn sàng render 8 size.")
+        win.destroy()
+        if and_run:
+            threading.Thread(target=_main_workflow_worker, daemon=True).start()
+
+    ttk.Button(actions, text="Đóng", command=win.destroy).pack(side="right", padx=(6, 0))
+    ttk.Button(actions, text="Lưu tên", command=lambda: save_rows(False)).pack(side="right", padx=(6, 0))
+    primary_text = "Xác nhận & chạy ngay" if start_after_save else "Lưu & Resize / Upload"
+    ttk.Button(actions, text=primary_text, style="Primary.TButton",
+               command=lambda: save_rows(True)).pack(side="right", padx=(6, 0))
+
+# ----------------- ASANA -----------------
+import re as _re
+def get_task_gid_from_url(url: str):
+    matches = _re.findall(r"/(\d{10,})", url)
+    return matches[-1] if matches else None
+
+def _asana_get(pat, url, params=None):
+    headers = {"Authorization": f"Bearer {pat}"}
+    r = requests.get(url, headers=headers, params=params or {}, timeout=15)
+    r.raise_for_status()
+    return r.json()["data"]
+
+def search_my_tasks(pat, workspace_gid, search_params):
+    url = f"https://app.asana.com/api/1.0/workspaces/{workspace_gid}/tasks/search"
+    search_params['opt_fields'] = "name,completed,permalink_url,memberships.project.name"
+    return _asana_get(pat, url, params=search_params)
+
+# --- NEW FUNCTION: POST COMMENT INSTEAD OF UPDATE DESCRIPTION ---
+def post_task_comment(pat, task_gid, text_to_add):
+    """
+    Tạo một comment (story) mới trên task thay vì cập nhật description.
+    """
+    if not all([pat, task_gid, text_to_add]): return True
+    
+    url = f"https://app.asana.com/api/1.0/tasks/{task_gid}/stories"
+    headers = {"Authorization": f"Bearer {pat}"}
+    payload = {"data": {"text": text_to_add}}
+    
+    # Gửi request POST để tạo comment
+    r = requests.post(url, headers=headers, json=payload, timeout=15)
+    r.raise_for_status()
+    return True
+
+def update_task_custom_field(pat, task_gid, field_gid, option_gid):
+    if not all([pat, task_gid, field_gid, option_gid]): return True
+    url = f"https://app.asana.com/api/1.0/tasks/{task_gid}"
+    headers = {"Authorization": f"Bearer {pat}"}
+    payload = {"data": {"custom_fields": {field_gid: option_gid}}}
+    r = requests.put(url, headers=headers, json=payload, timeout=15)
+    r.raise_for_status(); return True
+
+def find_progress_and_done_option(pat, task_gid):
+    try:
+        task = _asana_get(pat, f"https://app.asana.com/api/1.0/tasks/{task_gid}",
+                          params={"opt_fields": "memberships.project.gid"})
+        project_gids = sorted({m["project"]["gid"] for m in task.get("memberships", []) if "project" in m})
+        candidates = {"progress", "status", "trạng thái"}
+        for pg in project_gids:
+            settings = _asana_get(
+                pat,
+                f"https://app.asana.com/api/1.0/projects/{pg}/custom_field_settings",
+                params={"opt_fields": "custom_field,custom_field.name,custom_field.gid,custom_field.type,custom_field.enum_options"}
+            )
+            for s in settings:
+                cf = s["custom_field"]
+                if cf and cf.get("type") == "enum" and cf.get("name","").strip().lower() in candidates:
+                    field_gid = cf["gid"]
+                    done_gid = None
+                    for opt in (cf.get("enum_options") or []):
+                         if opt.get("name","").strip().lower() == "done":
+                            done_gid = opt["gid"]; break
+                    if done_gid:
+                        return field_gid, done_gid
+        return None, None
+    except requests.exceptions.RequestException as e:
+        messagebox.showerror("Asana", f"Không thể tìm GID:\n{e}")
+        return None, None
+
+# ----------------- GCS CORE -----------------
+def gcs_upload_blob(bucket_name, source_file_name, destination_blob_name):
+    """Upload file lên GCS, đè nếu đã tồn tại."""
+    if storage is None:
+        raise RuntimeError("Chưa cài 'google-cloud-storage' (pip install google-cloud-storage)")
+    client = storage.Client()
+    bucket = client.bucket(bucket_name)
+    blob = bucket.blob(destination_blob_name)
+    blob.upload_from_filename(source_file_name, if_generation_match=None)
+
+def _gcs_prefix_exists(bucket_name, prefix):
+    """Kiểm tra xem app folder (prefix) có tồn tại trên GCS không."""
+    try:
+        client = storage.Client()
+        bucket = client.bucket(bucket_name)
+        blobs = list(bucket.list_blobs(prefix=prefix + "/", max_results=1))
+        return len(blobs) > 0
+    except Exception:
+        return False
+
+def _iter_files_recursive(folder):
+    for dirpath, _, filenames in os.walk(folder):
+        for filename in filenames:
+            yield os.path.join(dirpath, filename)
+
+def _make_gcs_prefix(app_tag: str):
+    return (app_tag or "uploads").strip()
+
+def upload_output_to_gcs(output_root: str, app_tag: str, bucket_name: str,
+                          creds_json_path: str = "", on_progress=None,
+                          allowed_subfolders=None):
+    if creds_json_path:
+        p = os.path.abspath(os.path.expanduser(creds_json_path))
+        if not os.path.isfile(p):
+            raise RuntimeError(f"Không thấy file JSON credentials:\n{p}")
+        os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = p
+
+    subfolders = [d for d in (allowed_subfolders or []) if os.path.isdir(d)]
+    if not subfolders: raise RuntimeError("Không có thư mục để tải lên GCS.")
+
+    # app_tag chính là đường dẫn đích (Prefix)
+    prefix = _make_gcs_prefix(app_tag) 
+    
+    # Kiểm tra app folder có tồn tại trên NMS/Cloud không
+    if not _gcs_prefix_exists(bucket_name, prefix):
+        print(f"[GCS SKIP] App '{prefix}' không tồn tại trên cloud → bỏ qua.")
+        return []
+    
+    total_files = sum(len(list(_iter_files_recursive(d))) for d in subfolders)
+    done = 0
+    links = []
+
+    for sub_path in subfolders:
+        topname = os.path.basename(sub_path)
+        for fpath in _iter_files_recursive(sub_path):
+            rel = os.path.relpath(fpath, output_root).replace("\\", "/")
+            blob_name = f"{prefix}/{rel}"
+            gcs_upload_blob(bucket_name, fpath, blob_name)
+            done += 1
+            if on_progress: on_progress(done, total_files, rel)
+        sub_root = f"{prefix}/{topname}"
+        links.append(f"https://console.cloud.google.com/storage/browser/{bucket_name}/{sub_root}?project=_")
+    return links
+
+# ----------------- PIPELINE -----------------
+def sizes_for_mode(m):
+    if m == "3_sizes":
+        return [("_916","1080:1920"),("_169","1920:1080"),("_11","1080:1080")]
+    if m == "4_sizes_meta":
+        return [("_34","1080:1440"),("_916","1080:1920"),("_45","1080:1350"),("_11","1080:1080")]
+    return [("_11","1080:1080"),("_23","1080:1620"),("_32","1620:1080"),("_34","1080:1440"),
+            ("_43","1440:1080"),("_45","1080:1350"),("_169","1920:1080"),("_916","1080:1920")]
+
+def get_selected_apps():
+    return sorted(_selected_app_set)
+
+def set_ui_for_processing(is_processing):
+    state = tk.DISABLED if is_processing else tk.NORMAL
+    cancel_state = tk.NORMAL if is_processing else tk.DISABLED
+    for btn in [process_btn, save_btn, paste_inputs_btn, suggest_out_btn, copy_all_unc_btn, copy_all_gcs_btn, gcs_retry_btn, gcs_direct_btn, drive_download_btn, drive_download_run_btn]:
+        btn.config(state=state)
+    drive_review_btn.config(state=(tk.DISABLED if is_processing or not drive_video_metadata else tk.NORMAL))
+    cancel_btn.config(state=cancel_state)
+    skip_btn.config(state=cancel_state)
+    if is_processing: progress_bar.start(10)
+    else: progress_bar.stop(); progress_bar['value'] = 0
+
+def process_videos_func():
+    global cancel_flag, skip_current_flag, current_ffmpeg_process, drive_rendered_output_dirs
+    output_folder = output_var.get()
+    mode = mode_var.get()
+    roots = input_dirs[:] if input_dirs else []
+    if not roots:
+        messagebox.showerror("Lỗi", "Chưa chọn thư mục Input!"); return False
+    if not output_folder:
+        messagebox.showerror("Lỗi", "Chưa chọn Output!"); return False
+    try:
+        os.makedirs(output_folder, exist_ok=True)
+    except Exception as e:
+        messagebox.showerror("Tạo Output", f"Không thể tạo:\n{output_folder}\n{e}")
+        return False
+
+    files, file_roots = [], []
+    if drive_video_metadata:
+        drive_roots = [os.path.abspath(p) for p in drive_import_dirs if os.path.isdir(p)]
+        for video_key, metadata in drive_video_metadata.items():
+            source_path = os.path.abspath(metadata.get("source_path", video_key))
+            if not os.path.isfile(source_path):
+                continue
+            matched_root = None
+            for root_dir in drive_roots:
+                try:
+                    if os.path.commonpath([source_path, root_dir]) == root_dir:
+                        matched_root = root_dir
+                        break
+                except ValueError:
+                    pass
+            files.append(source_path)
+            file_roots.append(matched_root or os.path.dirname(source_path))
+    else:
+        for root_dir in roots:
+            if not os.path.isdir(root_dir): continue
+            for dirpath, _, filenames in os.walk(root_dir):
+                for filename in filenames:
+                    if filename.lower().endswith((".mp4", ".mov", ".avi", ".mkv")):
+                        files.append(os.path.join(dirpath, filename))
+                        file_roots.append(root_dir)
+
+    if not files:
+        messagebox.showinfo("Thông báo", "Không có video trong các thư mục Input."); return False
+
+    qual_preset, qual_crf = "ultrafast", "23"
+    bg = bg_option_var.get()
+    standard_sizes = sizes_for_mode(mode)
+    drive_sizes = sizes_for_mode("8_sizes")
+    ops = sum(len(drive_sizes if path_key(path) in drive_video_metadata else standard_sizes) for path in files)
+    done = 0
+    drive_rendered_output_dirs = []
+
+    for idx, path in enumerate(files):
+        if cancel_flag: break
+        
+        duration_sec = get_video_duration(path)
+        dur_suffix = f"_{duration_sec}s" if duration_sec > 0 else ""
+        
+        base = os.path.splitext(os.path.basename(path))[0]
+        this_root = file_roots[idx]
+        rel_in_root = os.path.relpath(path, this_root)
+        top_name = os.path.basename(this_root.rstrip("/\\"))
+        rel_dir = os.path.dirname(rel_in_root)
+        drive_metadata = drive_video_metadata.get(path_key(path))
+        current_sizes = drive_sizes if drive_metadata else standard_sizes
+        if drive_metadata and (not drive_metadata.get("theme") or not drive_metadata.get("label")):
+            messagebox.showerror("Drive", f"Video chưa có Theme / Label:\n{drive_metadata.get('source_name', base)}")
+            return False
+
+        if drive_metadata and duration_sec <= 0:
+            messagebox.showerror("Drive", f"Khong doc duoc so giay video:\n{drive_metadata.get('source_name', base)}")
+            return False
+
+        for suf, dims in current_sizes:
+            if cancel_flag: break
+            if skip_current_flag:
+                progress_status_label.config(text=f"Bỏ qua: {base}{suf}")
+                root.update_idletasks(); skip_current(False); continue
+
+            done += 1
+            w,h = dims.split(":")
+            if drive_metadata:
+                final_output_dir = os.path.join(output_folder, drive_asset_folder_name(drive_metadata))
+                out_filename = drive_asset_file_name(drive_metadata, suf, duration_sec)
+                if final_output_dir not in drive_rendered_output_dirs:
+                    drive_rendered_output_dirs.append(final_output_dir)
+            else:
+                final_output_dir = os.path.join(output_folder, top_name, rel_dir)
+                out_filename = f"{base}{suf}{dur_suffix}.mp4"
+            os.makedirs(final_output_dir, exist_ok=True)
+            out = os.path.join(final_output_dir, out_filename)
+            progress_name = os.path.splitext(out_filename)[0]
+            progress_status_label.config(text=f"Resize {progress_name} ({done}/{ops})")
+
+            cmd = [FFMPEG_EXE,"-y","-hide_banner","-loglevel","error","-i",path]
+            v = ["-c:v","libx264","-preset",qual_preset,"-crf",qual_crf,"-pix_fmt","yuv420p"]
+            a = ["-c:a","aac","-ar","44100","-b:a","128k"]
+
+            if bg=="color":
+                color = color_value.get()
+                vf = f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color={color},setsar=1,format=yuv420p"
+                cmd += ["-vf",vf,*v,*a,"-map","0:v:0","-map","0:a?",out]
+            elif bg=="blur":
+                blur = blur_value.get()
+                fc = (f"[0:v]split=2[fg][bg];[bg]scale={w}:{h}:force_original_aspect_ratio=increase,"
+                      f"crop={w}:{h},gblur=sigma={blur}[b];[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[f];"
+                      f"[b][f]overlay=(W-w)/2:(H-h)/2,format=yuv420p[v]")
+                cmd += ["-filter_complex",fc,"-map","[v]","-map","0:a?",*v,*a,out]
+            elif bg=="scale_fill":
+                vf = f"scale={w}:-1,crop={w}:{h},setsar=1,format=yuv420p"
+                cmd += ["-vf",vf,*v,*a,"-map","0:v:0","-map","0:a?",out]
+            else:
+                vf = f"scale={w}:{h}:force_original_aspect_ratio=decrease,setsar=1,format=yuv420p"
+                cmd += ["-vf",vf,*v,*a,"-map","0:v:0","-map","0:a?",out]
+
+            try:
+                current_ffmpeg_process = subprocess.Popen(cmd, creationflags=CREATE_NO_WINDOW,
+                                                          stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                while current_ffmpeg_process.poll() is None:
+                    if cancel_flag:
+                        current_ffmpeg_process.terminate(); current_ffmpeg_process.wait(); break
+                    if skip_current_flag:
+                        current_ffmpeg_process.terminate(); current_ffmpeg_process.wait()
+                        progress_status_label.config(text=f"Bỏ qua: {base}{suf}")
+                        root.update_idletasks(); skip_current(False); break
+                    root.update_idletasks(); time.sleep(0.1)
+
+                if current_ffmpeg_process.returncode != 0 and not cancel_flag and not skip_current_flag:
+                    _, stderr = current_ffmpeg_process.communicate()
+                    err = compact_error_text(stderr.decode("utf-8", "ignore"))
+                    messagebox.showerror(
+                        "FFmpeg",
+                        "Không thể resize video.\n\n"
+                        f"Input:\n{path}\n\n"
+                        f"Output:\n{out}\n\n"
+                        f"Lỗi ffmpeg:\n{err or '(không có stderr)'}\n\n"
+                        f"{ffmpeg_path_hint()}"
+                    )
+                    return False
+
+                if (cancel_flag or skip_current_flag) and os.path.exists(out):
+                    try: os.remove(out)
+                    except: pass
+
+            except Exception as e:
+                messagebox.showerror(
+                    "FFmpeg",
+                    "Không thể bắt đầu FFmpeg.\n\n"
+                    f"Input:\n{path}\n\n"
+                    f"Output:\n{out}\n\n"
+                    f"Lỗi:\n{e}\n\n"
+                    f"{ffmpeg_path_hint()}"
+                )
+                return False
+    return not cancel_flag
+
+def skip_current(set_flag=True):
+    global skip_current_flag
+    skip_current_flag = set_flag
+
+def clear_link_widgets():
+    global link_widgets
+    for w in link_widgets: w.destroy()
+    link_widgets = []
+
+def _pick_output_subfolders(output_root, topnames):
+    picked = []
+    for tn in topnames:
+        p = os.path.join(output_root, tn)
+        if os.path.isdir(p): picked.append(p)
+    return picked
+
+def _current_output_subfolders(output_root):
+    drive_inputs = {path_key(p) for p in drive_import_dirs}
+    normal_topnames = [
+        os.path.basename(p.rstrip("/\\"))
+        for p in input_dirs
+        if os.path.isdir(p) and path_key(p) not in drive_inputs
+    ]
+    picked = _pick_output_subfolders(output_root, normal_topnames)
+    drive_candidates = drive_rendered_output_dirs[:] + [
+        os.path.join(output_root, drive_asset_folder_name(metadata))
+        for metadata in drive_video_metadata.values()
+    ]
+    for path in drive_candidates:
+        if os.path.isdir(path) and path not in picked:
+            picked.append(path)
+    return picked
+
+def _main_workflow_worker():
+    global internal_unc_links, cloud_console_links, cancel_flag
+    cancel_flag = False
+    internal_unc_links, cloud_console_links = [], []
+    clear_link_widgets()
+    set_ui_for_processing(True)
+
+    progress_status_label.config(text="Đang resize video...")
+    if not process_videos_func():
+        if cancel_flag:
+            progress_status_label.config(text="Đã hủy!"); messagebox.showwarning("Đã hủy","Quá trình đã bị hủy.")
+        set_ui_for_processing(False); return
+
+    selected_apps = get_selected_apps()
+    if not selected_apps:
+        messagebox.showerror("App", "Chưa chọn App."); set_ui_for_processing(False); return
+
+    src_folder = output_var.get()
+    subfolders_to_copy = _current_output_subfolders(src_folder)
+
+    creds_json = gcs_creds_global_var.get().strip() if use_gcs_var.get() else ""
+    for app_idx, tag in enumerate(selected_apps):
+        if cancel_flag: break
+        app_cfg = custom_links.get(tag, {})
+        internal_dest_root = (app_cfg.get("folder") or "").strip()
+
+        # Step 2a: Copy nội bộ (UNC)
+        progress_status_label.config(text=f"App [{app_idx+1}/{len(selected_apps)}] {tag}: Copy nội bộ…"); root.update_idletasks()
+        try:
+            if internal_dest_root and subfolders_to_copy:
+                for source_path in subfolders_to_copy:
+                    folder_name = os.path.basename(source_path)
+                    destination_path = os.path.join(internal_dest_root, folder_name)
+                    os.makedirs(os.path.dirname(destination_path), exist_ok=True)
+                    shutil.copytree(source_path, destination_path, dirs_exist_ok=True)
+                    internal_unc_links.append(destination_path)
+        except Exception as e:
+            messagebox.showerror("UNC", f"[{tag}] Không thể copy nội bộ:\n{e}")
+
+        # Step 2b: Upload GCS (Meta + Google nếu bật)
+        if use_gcs_var.get() and subfolders_to_copy:
+            streams = []
+            if use_meta_var.get():
+                mb = gcs_streams_map.get("Meta", "").strip()
+                if mb: streams.append(("Meta", mb, tag))
+            if use_google_var.get():
+                gb = gcs_streams_map.get("Google", "").strip()
+                if gb:
+                    parent = gcs_google_parent_var.get().strip() or "Application Tools T1"
+                    streams.append(("Google", gb, f"{parent}/{tag}"))
+
+            for sn, bucket, path_tag in streams:
+                if cancel_flag: break
+                progress_status_label.config(text=f"App [{app_idx+1}/{len(selected_apps)}] {tag}: GCS {sn}…"); root.update_idletasks()
+                def _on_prog(done, total, rel, _sn=sn):
+                    short = os.path.basename(rel)[:40]
+                    progress_status_label.config(text=f"GCS {_sn}: {short}")
+                    upload_count_label.config(text=f"{done}/{total}")
+                    root.update_idletasks()
+                try:
+                    links = upload_output_to_gcs(
+                        output_root=src_folder, app_tag=path_tag,
+                        bucket_name=bucket, creds_json_path=creds_json,
+                        on_progress=_on_prog, allowed_subfolders=subfolders_to_copy)
+                    cloud_console_links.extend(links)
+                except Exception as e:
+                    messagebox.showerror("GCS", f"[{tag}/{sn}] Lỗi:\n{e}")
+
+    # Display results
+    _display_link_results()
+
+    set_ui_for_processing(False)
+    progress_status_label.config(text="Hoàn tất!")
+    messagebox.showinfo("Thành công", "Quy trình đã hoàn tất.")
+
+def _display_link_results():
+    """Hiển thị kết quả links phân nhóm trên panel kết quả."""
+    clear_link_widgets()
+    row_idx = 0
+    if internal_unc_links:
+        unc_group = ttk.LabelFrame(results_canvas_frame, text="📁 UNC nội bộ")
+        unc_group.grid(row=row_idx, column=0, sticky="ew", pady=4); row_idx += 1
+        link_widgets.append(unc_group)
+        for unc in internal_unc_links:
+            row = ttk.Frame(unc_group); row.pack(fill="x", pady=1)
+            ttk.Label(row, text=os.path.basename(unc) + ":").pack(side="left")
+            ent = ttk.Entry(row); ent.insert(0, unc); ent.config(state="readonly"); ent.pack(side="left", fill="x", expand=True, padx=6)
+            ttk.Button(row, text="Copy", command=lambda l=unc: copy_to_clipboard(l)).pack(side="left")
+
+    # Group GCS links by bucket
+    meta_links = [l for l in cloud_console_links if "meta" in l.lower()]
+    other_links = [l for l in cloud_console_links if "meta" not in l.lower()]
+    for label, links in [("📦 Meta NMS", meta_links), ("📺 Google GCS", other_links)]:
+        if links:
+            grp = ttk.LabelFrame(results_canvas_frame, text=label)
+            grp.grid(row=row_idx, column=0, sticky="ew", pady=4); row_idx += 1
+            link_widgets.append(grp)
+            for http_link in links:
+                row = ttk.Frame(grp); row.pack(fill="x", pady=1)
+                ttk.Label(row, text=http_link.rstrip('/').split('/')[-1].split('?')[0] + ":").pack(side="left")
+                ent = ttk.Entry(row); ent.insert(0, http_link); ent.config(state="readonly"); ent.pack(side="left", fill="x", expand=True, padx=6)
+                ttk.Button(row, text="Copy", command=lambda l=http_link: copy_to_clipboard(l)).pack(side="left")
+
+# ----------------- RETRY GCS UPLOAD -----------------
+def retry_gcs_upload_worker():
+    global cancel_flag, cloud_console_links
+    cancel_flag = False
+    if not use_gcs_var.get():
+        messagebox.showwarning("Lỗi", "Chưa tích 'Dùng GCS'."); return
+    src_folder = output_var.get()
+    if not src_folder or not os.path.exists(src_folder):
+        messagebox.showerror("Lỗi", "Thư mục Output không tồn tại."); return
+    if not input_dirs:
+        messagebox.showwarning("Lỗi", "Input trống."); return
+
+    selected_apps = get_selected_apps()
+    if not selected_apps:
+        messagebox.showerror("App", "Chưa chọn App."); return
+
+    creds = gcs_creds_global_var.get().strip()
+    set_ui_for_processing(True)
+
+    subfolders = _current_output_subfolders(src_folder)
+    if not subfolders:
+        messagebox.showinfo("Thông báo", "Không tìm thấy thư mục con nào trong Output khớp Input.")
+        set_ui_for_processing(False); return
+
+    try:
+        for ai, tag in enumerate(selected_apps):
+            if cancel_flag: break
+            streams = []
+            if use_meta_var.get():
+                mb = gcs_streams_map.get("Meta","").strip()
+                if mb: streams.append(("Meta", mb, tag))
+            if use_google_var.get():
+                gb = gcs_streams_map.get("Google","").strip()
+                if gb:
+                    p = gcs_google_parent_var.get().strip() or "Application Tools T1"
+                    streams.append(("Google", gb, f"{p}/{tag}"))
+            for sn, bk, pt in streams:
+                if cancel_flag: break
+                progress_status_label.config(text=f"Re-up [{ai+1}/{len(selected_apps)}] {tag}: {sn}…"); root.update_idletasks()
+                def _p(d,t,r, _s=sn):
+                    short = os.path.basename(r)[:40]
+                    progress_status_label.config(text=f"Re-up {_s}: {short}")
+                    upload_count_label.config(text=f"{d}/{t}")
+                    root.update_idletasks()
+                lnk = upload_output_to_gcs(output_root=src_folder, app_tag=pt, bucket_name=bk,
+                                            creds_json_path=creds, on_progress=_p, allowed_subfolders=subfolders)
+                if lnk: cloud_console_links.extend(lnk)
+        _display_link_results()
+        messagebox.showinfo("OK", "Re-upload thành công!")
+    except Exception as e:
+        messagebox.showerror("GCS", f"Lỗi:\n{e}")
+    finally:
+        set_ui_for_processing(False); progress_status_label.config(text="Sẵn sàng"); upload_count_label.config(text="")
+
+# ----------------- DIRECT UPLOAD WORKER -----------------
+def direct_upload_gcs_worker():
+    global cancel_flag, cloud_console_links
+    cancel_flag = False
+    if not use_gcs_var.get():
+        messagebox.showwarning("Lỗi", "Chưa tích 'Dùng GCS'."); return
+    if not input_dirs:
+        messagebox.showwarning("Lỗi", "Input trống."); return
+
+    selected_apps = get_selected_apps()
+    if not selected_apps:
+        messagebox.showerror("App", "Chưa chọn App."); return
+
+    creds = gcs_creds_global_var.get().strip()
+    set_ui_for_processing(True)
+    progress_status_label.config(text="Direct Upload...")
+
+    try:
+        for ai, tag in enumerate(selected_apps):
+            if cancel_flag: break
+            streams = []
+            if use_meta_var.get():
+                mb = gcs_streams_map.get("Meta","").strip()
+                if mb: streams.append(("Meta", mb, tag))
+            if use_google_var.get():
+                gb = gcs_streams_map.get("Google","").strip()
+                if gb:
+                    p = gcs_google_parent_var.get().strip() or "Application Tools T1"
+                    streams.append(("Google", gb, f"{p}/{tag}"))
+            for sn, bk, pfx in streams:
+                if cancel_flag: break
+                for fp in input_dirs:
+                    if not os.path.isdir(fp): continue
+                    fn = os.path.basename(fp.rstrip("/\\"))
+                    rfu = os.path.dirname(fp)
+                    progress_status_label.config(text=f"Direct {sn} [{tag}]: {fn}…"); root.update_idletasks()
+                    def _p(d,t,r, _f=fn, _s=sn):
+                        short = os.path.basename(r)[:40]
+                        progress_status_label.config(text=f"Up {_s} [{_f}]: {short}")
+                        upload_count_label.config(text=f"{d}/{t}")
+                        root.update_idletasks()
+                    lnk = upload_output_to_gcs(output_root=rfu, app_tag=pfx, bucket_name=bk,
+                                                creds_json_path=creds, on_progress=_p, allowed_subfolders=[fp])
+                    if lnk: cloud_console_links.extend(lnk)
+        _display_link_results()
+        messagebox.showinfo("OK", f"Upload {len(input_dirs)} folder xong!")
+    except Exception as e:
+        messagebox.showerror("Lỗi", f"Lỗi:\n{e}")
+    finally:
+        set_ui_for_processing(False); progress_status_label.config(text="Sẵn sàng"); upload_count_label.config(text="")
+
+# ----------------- TEST BUTTONS -----------------
+def test_asana():
+    pat = main_asana_pat_var.get().strip()
+    if not pat: messagebox.showwarning("Asana", "Chưa nhập PAT."); return
+    try:
+        _ = _asana_get(pat, "https://app.asana.com/api/1.0/workspaces")
+        messagebox.showinfo("Asana", "PAT hợp lệ • Kết nối OK")
+    except Exception as e:
+        messagebox.showerror("Asana", f"Kết nối thất bại:\n{e}")
+
+def test_gcs():
+    try:
+        bucket = gcs_bucket_active_var.get().strip()
+        cred = gcs_creds_global_var.get().strip()
+        if not bucket: messagebox.showwarning("GCS","Chưa nhập Bucket"); return
+        _ = upload_output_to_gcs(output_root=os.getcwd(), app_tag="test", bucket_name=bucket,
+                                 creds_json_path=cred, allowed_subfolders=[])
+    except RuntimeError as e:
+        if "Không có thư mục" in str(e):
+            messagebox.showinfo("GCS",f"Credentials OK • Bucket '{bucket}' hợp lệ")
+        else:
+            messagebox.showerror("GCS", str(e))
+    except Exception as e:
+        messagebox.showerror("GCS", f"Thất bại:\n{e}")
+
+def test_unc():
+    tag = move_custom_link_var.get()
+    rootp = (custom_links.get(tag) or {}).get("folder","").strip()
+    if not rootp: messagebox.showwarning("UNC","App chưa có UNC folder"); return
+    try:
+        os.makedirs(rootp, exist_ok=True)
+        testfile = os.path.join(rootp, ".permcheck.tmp")
+        with open(testfile, "w", encoding="utf-8") as f: f.write("ok")
+        os.remove(testfile)
+        messagebox.showinfo("UNC","Quyền ghi/đọc OK")
+    except Exception as e:
+        messagebox.showerror("UNC", f"Không ghi/đọc được:\n{e}")
+
+# ----------------- CHANNEL MANAGER (POPUP) -----------------
+def open_channel_manager():
+    win = tk.Toplevel(root)
+    win.title("Quản lý Kênh (GCS Google Parent)")
+    win.geometry("400x350")
+    win.transient(root)
+    win.grab_set()
+
+    padding = ttk.Frame(win, padding=10)
+    padding.pack(fill="both", expand=True)
+
+    # Listbox
+    listbox = tk.Listbox(padding, height=10)
+    listbox.pack(fill="both", expand=True, pady=(0, 5))
+    
+    # Populate listbox
+    for ch in current_google_channels:
+        listbox.insert(tk.END, ch)
+
+    # Entry to add new
+    row_add = ttk.Frame(padding)
+    row_add.pack(fill="x", pady=5)
+    new_channel_var = tk.StringVar()
+    entry = ttk.Entry(row_add, textvariable=new_channel_var)
+    entry.pack(side="left", fill="x", expand=True)
+    
+    def add_channel():
+        val = new_channel_var.get().strip()
+        if val and val not in current_google_channels:
+            current_google_channels.append(val)
+            listbox.insert(tk.END, val)
+            new_channel_var.set("")
+            mark_dirty()
+            # Update combobox immediately
+            gcs_parent_combo['values'] = current_google_channels
+            gcs_google_parent_var.set(val)
+
+    def del_channel():
+        sel = listbox.curselection()
+        if not sel: return
+        val = listbox.get(sel)
+        if messagebox.askyesno("Xoá", f"Xoá kênh '{val}'?", parent=win):
+            current_google_channels.remove(val)
+            listbox.delete(sel)
+            mark_dirty()
+            # Update combobox
+            gcs_parent_combo['values'] = current_google_channels
+            if gcs_google_parent_var.get() == val:
+                gcs_google_parent_var.set("")
+
+    ttk.Button(row_add, text="Thêm", command=add_channel).pack(side="left", padx=(5,0))
+    ttk.Button(padding, text="Xoá Kênh Chọn", command=del_channel).pack(fill="x")
+    ttk.Button(padding, text="Đóng", command=win.destroy).pack(fill="x", pady=(10,0))
+
+def open_task_selector_popup():
+    pat = main_asana_pat_var.get().strip()
+    if not pat:
+        messagebox.showwarning("Thiếu PAT", "Vui lòng nhập Asana PAT.")
+        return
+
+    win = tk.Toplevel(root)
+    win.title("Chọn Task từ Asana (Giữ Ctrl/Shift để chọn nhiều)")
+    win.geometry("550x400")
+    win.transient(root)
+    win.grab_set()
+
+    list_frame = ttk.Frame(win, padding=10)
+    list_frame.pack(fill="both", expand=True)
+    list_frame.rowconfigure(1, weight=1)
+    list_frame.columnconfigure(0, weight=1)
+
+    status_label = ttk.Label(list_frame, text="Đang tải danh sách task...")
+    status_label.grid(row=0, column=0, sticky="ew", pady=(0, 5))
+
+    scrollbar = ttk.Scrollbar(list_frame, orient=tk.VERTICAL)
+    task_listbox = tk.Listbox(list_frame, yscrollcommand=scrollbar.set, font=("Segoe UI", 10), selectmode=tk.EXTENDED)
+    scrollbar.config(command=task_listbox.yview)
+
+    task_listbox.grid(row=1, column=0, sticky="nsew")
+    scrollbar.grid(row=1, column=1, sticky="ns")
+
+    task_data_map = {}
+
+    def _fetch_and_populate_tasks():
+        status_label.config(text="Đang tìm kiếm...")
+        task_listbox.delete(0, tk.END)
+        root.update_idletasks()
+        try:
+            workspaces = _asana_get(pat, "https://app.asana.com/api/1.0/workspaces")
+            if not workspaces:
+                status_label.config(text="Lỗi: Không tìm thấy workspace.")
+                return
+            workspace_gid = workspaces[0]["gid"]
+
+            date_since = (datetime.now() - timedelta(days=7)).strftime('%Y-%m-%d')
+            params = {
+                "assignee.any": "me",
+                "created_on.after": date_since,
+                "completed": "false",
+                "sort_by": "created_at",
+            }
+
+            status_label.config(text="Đang tải task (tạo trong 7 ngày, chưa xong)...")
+            tasks = search_my_tasks(pat, workspace_gid, params)
+
+            if not tasks:
+                status_label.config(text="Không tìm thấy task nào phù hợp.")
+                return
+
+            for task in tasks:
+                project_name = "No Project"
+                memberships = task.get("memberships", [])
+                if memberships and memberships[0].get("project"):
+                    project_name = memberships[0]["project"].get("name", "No Project")
+                
+                display_text = f"[{project_name}] {task.get('name', 'Untitled')}"
+                task_listbox.insert(tk.END, display_text)
+                task_data_map[display_text] = task
+                
+            status_label.config(text=f"Tìm thấy {len(tasks)} task. Vui lòng chọn:")
+
+        except requests.exceptions.RequestException as e:
+            status_label.config(text="Lỗi API Asana!")
+            messagebox.showerror("Lỗi Asana", f"Không thể lấy danh sách task:\n{e}", parent=win)
+        except Exception as e:
+            status_label.config(text="Đã xảy ra lỗi không xác định!")
+            messagebox.showerror("Lỗi", f"Đã xảy ra lỗi:\n{e}", parent=win)
+
+    def on_select():
+        selected_indices = task_listbox.curselection()
+        if not selected_indices:
+            messagebox.showwarning("Chưa chọn", "Vui lòng chọn ít nhất một task từ danh sách.", parent=win)
+            return
+        
+        new_urls = []
+        for index in selected_indices:
+            selected_text = task_listbox.get(index)
+            selected_task_data = task_data_map.get(selected_text)
+            if selected_task_data and selected_task_data.get("permalink_url"):
+                new_urls.append(selected_task_data["permalink_url"])
+
+        if new_urls:
+            current_text = task_urls_text.get("1.0", tk.END).strip()
+            final_text = "\n".join(new_urls)
+            if current_text:
+                task_urls_text.insert(tk.END, f"\n{final_text}")
+            else:
+                task_urls_text.insert("1.0", final_text)
+        
+        win.destroy()
+            
+    def on_double_click(event):
+        on_select()
+
+    task_listbox.bind("<Double-1>", on_double_click)
+
+    btn_frame = ttk.Frame(win, padding=10)
+    btn_frame.pack(fill="x")
+    ttk.Button(btn_frame, text="Chọn", command=on_select).pack(side="right", padx=5)
+    ttk.Button(btn_frame, text="Hủy", command=win.destroy).pack(side="right")
+    
+    threading.Thread(target=_fetch_and_populate_tasks, daemon=True).start()
+
+def inspect_task_fields_popup():
+    pat = main_asana_pat_var.get().strip()
+    first_url = task_urls_text.get("1.0", "1.0 lineend").strip()
+    task_gid = get_task_gid_from_url(first_url)
+    if not pat or not task_gid:
+        messagebox.showwarning("Thiếu thông tin", "Nhập PAT và ít nhất một Task URL hợp lệ vào ô.")
+        return
+    try:
+        task = _asana_get(pat, f"https://app.asana.com/api/1.0/tasks/{task_gid}",
+                          params={"opt_fields": "memberships.project.gid,custom_fields"})
+        
+        win = tk.Toplevel(root)
+        win.title(f"Custom Fields cho Task {task_gid}")
+        win.geometry("700x500")
+        win.transient(root)
+        win.grab_set()
+
+        text_area = tk.Text(win, wrap="word", font=("Courier New", 10), relief="sunken", borderwidth=1, padx=5, pady=5)
+        text_area.pack(expand=True, fill="both", padx=8, pady=8)
+        
+        lines = []
+        custom_fields = task.get("custom_fields", [])
+        
+        if not custom_fields:
+            lines.append("Không có custom field nào được gắn vào task này.")
+        else:
+            lines.append("--- CÁC CUSTOM FIELD TRÊN TASK ---")
+            for field in custom_fields:
+                lines.append(f"\nFIELD NAME : {field.get('name', 'N/A')}")
+                lines.append(f"FIELD GID  : {field.get('gid', 'N/A')}")
+                lines.append(f"FIELD TYPE : {field.get('resource_type')} / {field.get('type')}")
+                if field.get('enum_value'):
+                    lines.append(f"  - VALUE NAME : {field['enum_value'].get('name', 'N/A')}")
+                    lines.append(f"  - OPTION GID : {field['enum_value'].get('gid', 'N/A')}")
+            lines.append("\n" + "="*40 + "\n")
+
+        project_gids = sorted({m["project"]["gid"] for m in task.get("memberships", []) if "project" in m})
+        if not project_gids:
+            lines.append("Task không thuộc project nào.")
+        else:
+            lines.append("--- CÁC CUSTOM FIELD CÓ SẴN TRONG PROJECT ---")
+
+        for pg in project_gids:
+            settings = _asana_get(
+                pat, f"https://app.asana.com/api/1.0/projects/{pg}/custom_field_settings",
+                params={"opt_fields": "custom_field,custom_field.name,custom_field.gid,custom_field.type,custom_field.enum_options"}
+            )
+            for s in settings:
+                cf = s["custom_field"]
+                lines.append(f"\nFIELD NAME : {cf.get('name', 'N/A')}")
+                lines.append(f"FIELD GID  : {cf.get('gid', 'N/A')}")
+                if cf.get("type") == "enum" and cf.get("enum_options"):
+                    for opt in cf["enum_options"]:
+                        lines.append(f"  - OPTION: '{opt.get('name')}'  (GID: {opt.get('gid')})")
+        
+        text_area.insert("1.0", "\n".join(lines))
+        text_area.config(state="disabled")
+
+    except requests.exceptions.RequestException as e:
+        messagebox.showerror("Lỗi Asana", f"Không thể liệt kê field:\n{e}")
+
+def auto_fill_gids():
+    pat = main_asana_pat_var.get().strip()
+    first_url = task_urls_text.get("1.0", "1.0 lineend").strip()
+    task_gid = get_task_gid_from_url(first_url)
+    if not pat:
+        messagebox.showwarning("Thiếu PAT", "Vui lòng nhập PAT đang được chọn.")
+        return
+    if not task_gid:
+        messagebox.showwarning("URL sai", "Task URL đầu tiên không hợp lệ.")
+        return
+    
+    messagebox.showinfo("Tự động tìm GID", "Đang tìm field 'Progress'/'Status' và option 'Done'...\nVui lòng chờ.")
+    root.update_idletasks()
+    
+    field_gid, done_gid = find_progress_and_done_option(pat, task_gid)
+    if field_gid and done_gid:
+        asana_field_gid_var.set(field_gid)
+        asana_option_gid_var.set(done_gid)
+        messagebox.showinfo("Tìm GID", "Đã điền Progress Field GID và Done Option GID.")
+    else:
+        messagebox.showerror("Không tìm thấy", "Không tìm được field 'Progress/Status/Trạng thái' hoặc option 'Done' trên project của task.")
+
+# ----------------- UI BUILD -----------------
+root = dnd.TkinterDnD.Tk()
+root.title("Auto Resize & Upload - NMS / Google")
+root.geometry("1360x860")
+root.minsize(1120, 720)
+root.configure(bg="#f7f8fd")
+root.option_add("*Font", ("Segoe UI", 9))
+
+style = ttk.Style(root)
+try:
+    style.theme_use("clam")
+except tk.TclError:
+    pass
+style.configure("TFrame", background="#ffffff")
+style.configure("Shell.TFrame", background="#f7f8fd")
+style.configure("TLabel", background="#ffffff", foreground="#171b24")
+style.configure("Shell.TLabel", background="#f7f8fd", foreground="#626b7a")
+style.configure("Title.TLabel", background="#f7f8fd", foreground="#171b24", font=("Segoe UI Semibold", 17))
+style.configure("TLabelframe", background="#ffffff", bordercolor="#d7deea", relief="solid")
+style.configure("TLabelframe.Label", background="#ffffff", foreground="#171b24", font=("Segoe UI Semibold", 10))
+style.configure("TEntry", fieldbackground="#f1f4fb", bordercolor="#d7deea", padding=5)
+style.configure("TCombobox", fieldbackground="#f1f4fb", bordercolor="#d7deea", padding=4)
+style.configure("TButton", padding=(10, 6))
+style.configure("Primary.TButton", background="#2563eb", foreground="#ffffff", padding=(12, 8), font=("Segoe UI Semibold", 9))
+style.map("Primary.TButton", background=[("active", "#1d4ed8"), ("disabled", "#a8c5fb")])
+style.configure("Danger.TButton", background="#e11d48", foreground="#ffffff", padding=(10, 8))
+style.map("Danger.TButton", background=[("active", "#be123c"), ("disabled", "#f8b4c4")])
+style.configure("Status.Horizontal.TProgressbar", background="#2563eb", troughcolor="#e8edf8")
+
+main = ttk.Frame(root, padding=14, style="Shell.TFrame")
+main.pack(fill="both", expand=True)
+
+# Vars
+(input_var, output_var, mode_var, bg_option_var, color_value, blur_value,
+ move_custom_link_var, user_email_var,
+ asana_task_url_var, asana_field_gid_var, asana_option_gid_var,
+ main_asana_pat_var) = (tk.StringVar() for _ in range(12))
+
+gcs_stream_selection_var = tk.StringVar(value="Meta")
+gcs_bucket_active_var = tk.StringVar()
+gcs_creds_global_var  = tk.StringVar()
+use_asana_var         = tk.BooleanVar()
+use_gcs_var           = tk.BooleanVar()
+use_meta_var          = tk.BooleanVar(value=True)
+use_google_var        = tk.BooleanVar(value=False)
+gcs_google_parent_var = tk.StringVar(value="Application Tools T1")
+drive_download_root_var = tk.StringVar()
+drive_auto_rename_var = tk.BooleanVar(value=False)
+drive_import_status_var = tk.StringVar(value="Dán nhiều link Drive; tải xong rà tên từng video trước khi render.")
+
+# Load
+load_config()
+load_custom_links()
+drive_root_from_config = os.path.abspath(config.get("drive_download_root", os.path.join(BASE_DIR, "drive_downloads")))
+input_dirs = []
+for p in config.get("input_folders", []):
+    if not os.path.isdir(p):
+        continue
+    try:
+        if os.path.commonpath([os.path.abspath(p), drive_root_from_config]) == drive_root_from_config:
+            continue
+    except ValueError:
+        pass
+    input_dirs.append(p)
+output_var.set(config.get("output_folder",""))
+mode_var.set(config.get("mode","8_sizes"))
+bg_option_var.set(config.get("bg_style","color"))
+color_value.set(config.get("color_color","#FEFBE7"))
+blur_value.set(config.get("blur_value","30"))
+move_custom_link_var.set(config.get("move_destination",""))
+user_email_var.set(config.get("user_email",""))
+asana_field_gid_var.set(config.get("asana_field_gid",""))
+asana_option_gid_var.set(config.get("asana_option_gid",""))
+gcs_creds_global_var.set(config.get("gcs_credentials_global",""))
+use_asana_var.set(False)
+use_gcs_var.set(config.get("use_gcs", False))
+use_meta_var.set(config.get("use_meta", True))
+use_google_var.set(config.get("use_google", False))
+main_asana_pat_var.set(config.get("asana_pat_main", ""))
+gcs_google_parent_var.set(config.get("gcs_google_parent_folder", "Application Tools T1"))
+drive_download_root_var.set(config.get("drive_download_root", os.path.join(BASE_DIR, "drive_downloads")))
+drive_auto_rename_var.set(config.get("drive_auto_rename", True))
+_selected_app_set.update(config.get("selected_apps", []))
+
+# Init GCS Stream Bucket (Default Meta)
+gcs_bucket_active_var.set(gcs_streams_map.get("Meta", ""))
+
+def update_summary():
+    apps = get_selected_apps()
+    app_txt = ", ".join(apps) if apps else "Chưa chọn app"
+    txt = f"{app_txt}   |   {len(input_dirs)} folder input   |   Output: {output_var.get() or 'Chưa chọn'}"
+    summary_lbl.config(text=txt)
+
+summary = ttk.Frame(main, padding=(2,0,2,10), style="Shell.TFrame")
+main.columnconfigure(0, weight=5)
+main.columnconfigure(1, weight=4)
+summary.grid(row=0,column=0,sticky="ew", columnspan=2)
+ttk.Label(summary, text="Auto Resize & Upload", style="Title.TLabel").pack(anchor="w")
+summary_lbl = ttk.Label(summary, text="", anchor="w", style="Shell.TLabel")
+summary_lbl.pack(fill="x", pady=(4, 0))
+update_summary()
+
+# LEFT COLUMN
+f1 = ttk.LabelFrame(main, text="1. Nguồn video và thư mục đầu ra", padding=12)
+f1.grid(row=1,column=0,sticky="nsew",pady=(0,6))
+f1.columnconfigure(0, weight=1); f1.columnconfigure(1, weight=0)
+f1.rowconfigure(3, weight=1, minsize=58)
+main.rowconfigure(1, weight=1)
+
+input_listbox = tk.Listbox(f1, selectmode=tk.EXTENDED, height=8, bg="#f1f4fb", fg="#171b24",
+                           selectbackground="#dbeafe", selectforeground="#171b24",
+                           highlightthickness=1, highlightbackground="#d7deea", relief="flat")
+input_listbox.grid(row=3, column=0, sticky="nsew")
+scroll1 = ttk.Scrollbar(f1, orient="vertical", command=input_listbox.yview)
+input_listbox.configure(yscrollcommand=scroll1.set)
+scroll1.grid(row=3, column=1, sticky="ns", padx=(4,0))
+input_listbox.drop_target_register(dnd.DND_FILES)
+input_listbox.dnd_bind('<<Drop>>', lambda e: add_input_paths(parse_drop_paths(e.data)))
+
+btns = ttk.Frame(f1); btns.grid(row=2,column=0,columnspan=2,sticky="ew",pady=(6,4))
+ttk.Label(btns, text="INPUT ĐƯA VÀO RESIZE", foreground="#626b7a").pack(side="left", padx=(0,12))
+ttk.Button(btns, text="Thêm folder local", command=lambda: add_input_paths([d]) if (d:=filedialog.askdirectory()) else None).pack(side="left")
+ttk.Button(btns, text="Xoá chọn", command=lambda: remove_selected_inputs()).pack(side="left", padx=4)
+ttk.Button(btns, text="Xoá hết", command=lambda: clear_all_inputs()).pack(side="left")
+paste_inputs_btn = ttk.Button(btns, text="Dán đường dẫn", command=lambda: add_input_paths(parse_drop_paths(pyperclip.paste() or "")) if pyperclip else None)
+paste_inputs_btn.pack(side="left", padx=4)
+
+drive_box = ttk.LabelFrame(f1, text="Google Drive - nhập folder hoặc file video", padding=10)
+drive_box.grid(row=0, column=0, columnspan=2, sticky="ew")
+drive_box.columnconfigure(0, weight=1)
+drive_links_text = tk.Text(drive_box, height=2, wrap="none", font=("Segoe UI", 9),
+                           bg="#f1f4fb", fg="#171b24", insertbackground="#171b24",
+                           highlightthickness=1, highlightbackground="#d7deea", relief="flat")
+drive_links_text.grid(row=0, column=0, columnspan=4, sticky="ew")
+drive_opts = ttk.Frame(drive_box)
+drive_opts.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(6,0))
+drive_opts.columnconfigure(1, weight=1)
+ttk.Label(drive_opts, text="Lưu file tải về:").grid(row=0, column=0, sticky="w")
+ttk.Entry(drive_opts, textvariable=drive_download_root_var).grid(row=0, column=1, sticky="ew", padx=4)
+ttk.Button(drive_opts, text="Chọn...", command=lambda: drive_download_root_var.set(filedialog.askdirectory() or drive_download_root_var.get())).grid(row=0, column=2)
+ttk.Checkbutton(drive_opts, text="Đổi tên theo format", variable=drive_auto_rename_var, command=mark_dirty).grid(row=0, column=3, padx=(8,0))
+drive_btns = ttk.Frame(drive_box)
+drive_btns.grid(row=2, column=0, columnspan=4, sticky="ew", pady=(6,0))
+drive_btns.columnconfigure(0, weight=1); drive_btns.columnconfigure(1, weight=1)
+drive_download_btn = ttk.Button(drive_btns, text="Tải Drive vào Input", style="Primary.TButton", command=lambda: threading.Thread(target=lambda: download_drive_links(False, True), daemon=True).start())
+drive_download_btn.grid(row=0, column=0, sticky="ew", padx=(0,2))
+drive_download_run_btn = ttk.Button(drive_btns, text="Tải và chạy ngay", command=lambda: threading.Thread(target=lambda: download_drive_links(True), daemon=True).start())
+drive_download_run_btn.grid(row=0, column=1, sticky="ew", padx=(2,0))
+drive_review_btn = ttk.Button(drive_box, text="Rà tên video Drive", state="disabled",
+                               command=lambda: open_drive_asset_editor(False))
+drive_review_btn.grid(row=3, column=3, sticky="e", pady=(5,0))
+ttk.Label(drive_box, textvariable=drive_import_status_var, foreground="#0f9f6e").grid(
+    row=3, column=0, columnspan=3, sticky="w", pady=(5,0))
+out = ttk.Frame(f1); out.grid(row=1,column=0,columnspan=2,sticky="ew",pady=(6,0))
+out.columnconfigure(1, weight=1)
+ttk.Label(out, text="Thư mục output:").grid(row=0,column=0,sticky="w")
+output_entry = ttk.Entry(out, textvariable=output_var)
+output_entry.grid(row=0,column=1,sticky="ew",padx=4)
+output_entry.drop_target_register(dnd.DND_FILES)
+output_entry.dnd_bind('<<Drop>>', set_output_path_from_drop)
+def suggest_output():
+    app = move_custom_link_var.get() or "Output"
+    ts = datetime.now().strftime("%Y-%m-%d_%H-%M")
+    base = os.path.join(os.path.expanduser("~"), "Desktop", app, ts)
+    output_var.set(base); mark_dirty()
+suggest_out_btn = ttk.Button(out, text="Tạo mới", command=suggest_output)
+suggest_out_btn.grid(row=0,column=2,padx=4)
+ttk.Button(out, text="Chọn...", command=lambda: output_var.set(filedialog.askdirectory() or output_var.get())).grid(row=0,column=3)
+
+f2 = ttk.LabelFrame(main, text="2. Kích thước resize", padding=10)
+f2.grid(row=2,column=0,sticky="ew",pady=6)
+row = ttk.Frame(f2); row.pack(fill="x")
+ttk.Label(row, text="Gói:").pack(side="left")
+for lbl,val in [("8 kích thước chuẩn","8_sizes"),("3 kích thước chính","3_sizes"),("4 size Meta","4_sizes_meta")]:
+    ttk.Radiobutton(row, text=lbl, variable=mode_var, value=val, command=mark_dirty).pack(side="left", padx=6)
+
+f3 = ttk.LabelFrame(main, text="3. Xử lý nền", padding=10)
+f3.grid(row=3,column=0,sticky="ew",pady=6)
+f3.columnconfigure(3, weight=1)
+ttk.Label(f3,text="Kiểu:").grid(row=0,column=0,sticky="w")
+bg_combo = ttk.Combobox(f3, textvariable=bg_option_var, values=["color","blur","none","scale_fill"], state="readonly", width=10)
+bg_combo.grid(row=0,column=1,sticky="w",padx=(4,8))
+dyn_lbl = ttk.Label(f3,text=""); dyn_lbl.grid(row=0,column=2,sticky="e")
+btn_color = ttk.Button(f3,text="Chọn màu", command=lambda: (color_value.set(colorchooser.askcolor(initialcolor=color_value.get())[1] or color_value.get()), mark_dirty()))
+entry_blur = ttk.Entry(f3,textvariable=blur_value,width=6)
+def _bg_change(*_):
+    mark_dirty(); btn_color.grid_forget(); entry_blur.grid_forget()
+    if bg_option_var.get()=="color": dyn_lbl.config(text="Màu:"); btn_color.grid(row=0,column=3,sticky="w")
+    elif bg_option_var.get()=="blur": dyn_lbl.config(text="Mờ:"); entry_blur.grid(row=0,column=3,sticky="w")
+bg_option_var.trace_add("write", _bg_change); _bg_change()
+
+f6g = ttk.LabelFrame(main, text="5. Upload NMS / Google GCS", padding=10)
+f6g.grid(row=4, column=1, sticky="ew", pady=6, padx=(12,0))
+use_gcs_chk = ttk.Checkbutton(f6g, text="Bật upload cloud sau khi resize", variable=use_gcs_var, command=lambda:(toggle_gcs(), mark_dirty()))
+use_gcs_chk.grid(row=0,column=0,sticky="w")
+gcs_body = ttk.Frame(f6g, padding=(0,6,0,0)); gcs_body.grid(row=1,column=0,sticky="ew")
+gcs_body.columnconfigure(2, weight=1)
+
+# Meta bucket entry var
+meta_bucket_var = tk.StringVar(value=gcs_streams_map.get("Meta", ""))
+google_bucket_var = tk.StringVar(value=gcs_streams_map.get("Google", ""))
+
+def _on_meta_bucket_change(*_): gcs_streams_map["Meta"] = meta_bucket_var.get(); mark_dirty()
+def _on_google_bucket_change(*_): gcs_streams_map["Google"] = google_bucket_var.get(); mark_dirty()
+
+# Row 0: Meta stream
+ttk.Checkbutton(gcs_body, text="Meta", variable=use_meta_var, command=mark_dirty).grid(row=0, column=0, sticky="w")
+ttk.Label(gcs_body, text="Bucket:").grid(row=0, column=1, sticky="e", padx=(8,0))
+meta_bkt_entry = ttk.Entry(gcs_body, textvariable=meta_bucket_var)
+meta_bkt_entry.grid(row=0, column=2, sticky="ew", padx=4)
+meta_bkt_entry.bind("<KeyRelease>", _on_meta_bucket_change)
+ttk.Button(gcs_body, text="Kiểm tra", command=test_gcs).grid(row=0, column=3, padx=4)
+
+# Row 1: Google stream
+ttk.Checkbutton(gcs_body, text="Google", variable=use_google_var, command=lambda:(_toggle_google_ui(), mark_dirty())).grid(row=1, column=0, sticky="w")
+ttk.Label(gcs_body, text="Bucket:").grid(row=1, column=1, sticky="e", padx=(8,0))
+google_bkt_entry = ttk.Entry(gcs_body, textvariable=google_bucket_var)
+google_bkt_entry.grid(row=1, column=2, sticky="ew", padx=4)
+google_bkt_entry.bind("<KeyRelease>", _on_google_bucket_change)
+
+# Row 2: Google parent channel (only visible when Google checked)
+gcs_parent_label = ttk.Label(gcs_body, text="Kênh (Parent):")
+gcs_parent_label.grid(row=2, column=0, sticky="e")
+gcs_parent_combo = ttk.Combobox(gcs_body, textvariable=gcs_google_parent_var,
+                                values=current_google_channels, width=22)
+gcs_parent_combo.grid(row=2, column=1, columnspan=2, sticky="w", padx=4)
+gcs_parent_combo.bind("<KeyRelease>", mark_dirty)
+gcs_parent_combo.bind("<<ComboboxSelected>>", mark_dirty)
+gcs_parent_manage_btn = ttk.Button(gcs_body, text="Quản lý...", command=lambda: open_channel_manager())
+gcs_parent_manage_btn.grid(row=2, column=3, sticky="w", padx=0)
+
+def _toggle_google_ui():
+    if use_google_var.get():
+        gcs_parent_label.grid(); gcs_parent_combo.grid(); gcs_parent_manage_btn.grid()
+    else:
+        gcs_parent_label.grid_remove(); gcs_parent_combo.grid_remove(); gcs_parent_manage_btn.grid_remove()
+_toggle_google_ui()
+
+# Row 3: Credentials
+ttk.Label(gcs_body, text="Service account JSON:").grid(row=3, column=0, sticky="e", pady=4)
+ttk.Entry(gcs_body, textvariable=gcs_creds_global_var).grid(row=3, column=1, columnspan=2, sticky="ew", padx=4)
+ttk.Button(gcs_body, text="Chọn…",
+           command=lambda: gcs_creds_global_var.set(filedialog.askopenfilename(filetypes=[["JSON","*.json"]]) or gcs_creds_global_var.get())
+           ).grid(row=3, column=3, padx=4)
+
+# Row 4: Upload buttons
+gcs_direct_btn = ttk.Button(gcs_body, text="Upload Input không resize", command=lambda: threading.Thread(target=direct_upload_gcs_worker, daemon=True).start())
+gcs_direct_btn.grid(row=4, column=1, columnspan=1, sticky="ew", pady=(4,0), padx=2)
+
+gcs_retry_btn = ttk.Button(gcs_body, text="Upload lại Output", command=lambda: threading.Thread(target=retry_gcs_upload_worker, daemon=True).start())
+gcs_retry_btn.grid(row=4, column=2, columnspan=2, sticky="ew", pady=(4,0), padx=2)
+
+# Keep gcs_bucket_active_var for test_gcs compatibility
+def _sync_active_bucket(*_):
+    if use_meta_var.get(): gcs_bucket_active_var.set(meta_bucket_var.get())
+    elif use_google_var.get(): gcs_bucket_active_var.set(google_bucket_var.get())
+use_meta_var.trace_add("write", _sync_active_bucket)
+use_google_var.trace_add("write", _sync_active_bucket)
+_sync_active_bucket()
+
+def toggle_gcs():
+    if use_gcs_var.get(): 
+        gcs_body.grid()
+        _toggle_google_ui() # Trigger để hiện/ẩn parent combo đúng logic
+    else: 
+        gcs_body.grid_remove()
+toggle_gcs()
+
+f6 = ttk.LabelFrame(main, text="4. App và đích NMS", padding=10)
+f6.grid(row=4,column=0,sticky="ew",pady=6)
+f6.columnconfigure(0, weight=1)
+
+# Tag chips frame (hiển thị app đã chọn)
+tag_chips_frame = tk.Frame(f6, bg="#eef2f7")
+tag_chips_frame.grid(row=0, column=0, sticky="ew", pady=(0,4))
+
+def _refresh_tag_chips():
+    for w in tag_chips_frame.winfo_children(): w.destroy()
+    for tag in sorted(_selected_app_set):
+        chip = tk.Frame(tag_chips_frame, bg="#d0e8ff", bd=1, relief="solid")
+        chip.pack(side="left", padx=2, pady=2)
+        tk.Label(chip, text=tag, bg="#d0e8ff", font=("Segoe UI", 8)).pack(side="left", padx=(4,0))
+        tk.Button(chip, text="✕", font=("Segoe UI", 7), bg="#d0e8ff", bd=0, fg="red",
+                  command=lambda t=tag: (_selected_app_set.discard(t), _refresh_app_list(), _refresh_tag_chips(), update_summary(), mark_dirty())
+                  ).pack(side="left", padx=(2,2))
+
+# Search
+search_row = ttk.Frame(f6); search_row.grid(row=1, column=0, sticky="ew", pady=(0,4))
+app_search_var = tk.StringVar()
+ttk.Label(search_row, text="🔍").pack(side="left")
+ttk.Entry(search_row, textvariable=app_search_var).pack(side="left", fill="x", expand=True, padx=4)
+ttk.Button(search_row, text="Chọn hết", command=lambda: _select_all_visible()).pack(side="left", padx=2)
+ttk.Button(search_row, text="Bỏ hết", command=lambda: _deselect_all()).pack(side="left", padx=2)
+ttk.Button(search_row, text="Quản lý…", command=lambda: open_custom_links_manager()).pack(side="left", padx=2)
+
+# App checkbox list
+app_list_frame = ttk.Frame(f6)
+app_list_frame.grid(row=2, column=0, sticky="nsew")
+f6.rowconfigure(2, weight=1)
+app_canvas = tk.Canvas(app_list_frame, height=92, borderwidth=0, highlightthickness=0, bg="#ffffff")
+app_scrollbar = ttk.Scrollbar(app_list_frame, orient="vertical", command=app_canvas.yview)
+app_canvas.configure(yscrollcommand=app_scrollbar.set)
+app_canvas.pack(side="left", fill="both", expand=True)
+app_scrollbar.pack(side="right", fill="y")
+app_inner_frame = ttk.Frame(app_canvas)
+_app_canvas_win = app_canvas.create_window((0,0), window=app_inner_frame, anchor="nw")
+
+# Keep inner frame same width as canvas
+def _on_canvas_resize(event):
+    app_canvas.itemconfig(_app_canvas_win, width=event.width)
+app_canvas.bind("<Configure>", _on_canvas_resize)
+app_inner_frame.bind("<Configure>", lambda e: app_canvas.configure(scrollregion=app_canvas.bbox("all")))
+
+# Enable mousewheel scrolling
+def _on_app_mousewheel(event):
+    app_canvas.yview_scroll(int(-1*(event.delta/120)), "units")
+app_canvas.bind("<Enter>", lambda e: app_canvas.bind_all("<MouseWheel>", _on_app_mousewheel))
+app_canvas.bind("<Leave>", lambda e: app_canvas.unbind_all("<MouseWheel>"))
+
+def _refresh_app_list(*_):
+    for w in app_inner_frame.winfo_children(): w.destroy()
+    _app_check_vars.clear()
+    query = app_search_var.get().lower().strip()
+    all_keys = sorted(custom_links.keys())
+    # Sort: selected first, then pinned, then others
+    selected = [k for k in all_keys if k in _selected_app_set]
+    pinned = [k for k in all_keys if k not in _selected_app_set and custom_links.get(k,{}).get("pinned")]
+    others = [k for k in all_keys if k not in _selected_app_set and not custom_links.get(k,{}).get("pinned")]
+    ordered = selected + pinned + others
+    for key in ordered:
+        if query and query not in key.lower(): continue
+        var = tk.BooleanVar(value=(key in _selected_app_set))
+        _app_check_vars[key] = var
+        prefix = "✔ " if key in _selected_app_set else ("⭐ " if custom_links.get(key,{}).get("pinned") else "")
+        cb = ttk.Checkbutton(app_inner_frame, text=f"{prefix}{key}", variable=var,
+                             command=lambda k=key, v=var: _on_app_toggle(k, v))
+        cb.pack(anchor="w", padx=2, pady=0, ipady=0)
+    # Force update scrollregion
+    app_inner_frame.update_idletasks()
+    app_canvas.configure(scrollregion=app_canvas.bbox("all"))
+
+def _on_app_toggle(key, var):
+    if var.get(): _selected_app_set.add(key)
+    else: _selected_app_set.discard(key)
+    _refresh_tag_chips()
+    _refresh_app_list()
+    update_summary()
+    mark_dirty()
+
+def _select_all_visible():
+    for key, var in _app_check_vars.items():
+        _selected_app_set.add(key)
+        var.set(True)
+    _refresh_tag_chips()
+    _refresh_app_list()
+    update_summary()
+    mark_dirty()
+
+def _deselect_all():
+    _selected_app_set.clear()
+    for var in _app_check_vars.values(): var.set(False)
+    _refresh_tag_chips()
+    _refresh_app_list()
+    update_summary()
+    mark_dirty()
+
+app_search_var.trace_add("write", _refresh_app_list)
+_refresh_app_list()
+_refresh_tag_chips()
+
+# Also keep move_custom_link_combobox for compatibility with app manager
+move_custom_link_combobox = ttk.Combobox(state="readonly", values=sorted(list(custom_links.keys())))
+# Hidden — not packed, just for the manager to update
+
+# RIGHT COLUMN
+f7 = ttk.LabelFrame(main, text="Kết quả output và links upload", padding=12)
+f7.grid(row=1, column=1, sticky="nsew", pady=(0,6), padx=(12,0), rowspan=3)
+main.rowconfigure(1, weight=1)
+f7.rowconfigure(0, weight=1); f7.columnconfigure(0, weight=1)
+results_canvas = tk.Canvas(f7, borderwidth=0, highlightthickness=0, bg="#ffffff")
+results_scrollbar = ttk.Scrollbar(f7, orient="vertical", command=results_canvas.yview)
+results_canvas.configure(yscrollcommand=results_scrollbar.set)
+results_canvas.grid(row=0, column=0, sticky="nsew"); results_scrollbar.grid(row=0, column=1, sticky="ns")
+results_canvas_frame = ttk.Frame(results_canvas)
+results_canvas.create_window((0, 0), window=results_canvas_frame, anchor="nw")
+def on_frame_configure(event): results_canvas.configure(scrollregion=results_canvas.bbox("all"))
+results_canvas_frame.bind("<Configure>", on_frame_configure); results_canvas_frame.columnconfigure(0, weight=1)
+results_empty = ttk.Label(results_canvas_frame, text="Links NMS và Google sẽ hiển thị tại đây sau khi chạy.",
+                          foreground="#626b7a", padding=(4, 8))
+results_empty.grid(row=0, column=0, sticky="w")
+link_widgets.append(results_empty)
+
+bottom = ttk.LabelFrame(main, text="Trạng thái chạy", padding=12)
+bottom.grid(row=5,column=1,sticky="sew", padx=(12,0), pady=(2,0))
+progress_row = ttk.Frame(bottom); progress_row.pack(fill="x")
+progress_status_label = ttk.Label(progress_row, text="Sẵn sàng nhận dữ liệu", anchor="w")
+progress_status_label.pack(side="left")
+upload_count_label = tk.Label(progress_row, text="", anchor="w", fg="#e60000", bg="#fff3cd", font=("Segoe UI", 12, "bold"))
+upload_count_label.pack(side="left", padx=(6,0))
+progress_bar = ttk.Progressbar(bottom, mode="indeterminate", style="Status.Horizontal.TProgressbar")
+progress_bar.pack(fill="x", pady=(8, 10))
+ctrl = ttk.Frame(bottom); ctrl.pack(fill="x")
+for c in range(5): ctrl.columnconfigure(c, weight=1)
+copy_all_unc_btn = ttk.Button(ctrl, text="Copy UNC"); copy_all_unc_btn.grid(row=0, column=0, sticky="ew", padx=2)
+copy_all_gcs_btn = ttk.Button(ctrl, text="Copy GCS"); copy_all_gcs_btn.grid(row=0, column=1, sticky="ew", padx=2)
+save_btn = ttk.Button(ctrl, text="Lưu cài đặt", command=lambda: save_all_settings())
+save_btn.grid(row=0, column=2, sticky="ew", padx=2)
+process_btn = ttk.Button(ctrl, text="RESIZE & UPLOAD", style="Primary.TButton",
+                         command=lambda: threading.Thread(target=_main_workflow_worker, daemon=True).start())
+process_btn.grid(row=0, column=3, sticky="ew", padx=2)
+cancel_btn = ttk.Button(ctrl, text="Hủy", style="Danger.TButton", state="disabled",
+                        command=lambda: globals().__setitem__('cancel_flag', True))
+cancel_btn.grid(row=0, column=4, sticky="ew", padx=2)
+skip_btn = ttk.Button(bottom, text="Bỏ qua file đang chạy", command=lambda: skip_current(True), state="disabled")
+skip_btn.pack(pady=(6,2))
+
+# ---------- INPUT HELPERS ----------
+def add_input_paths(paths):
+    added = 0
+    for p in paths:
+        p = os.path.abspath(p)
+        if os.path.isdir(p) and p not in input_dirs:
+            input_dirs.append(p); added += 1
+    refresh_input_listbox()
+    if added: mark_dirty()
+    update_summary()
+
+def replace_drive_input_paths(paths):
+    global drive_import_dirs
+    previous = {os.path.normcase(os.path.abspath(p)) for p in drive_import_dirs}
+    if previous:
+        input_dirs[:] = [p for p in input_dirs if os.path.normcase(os.path.abspath(p)) not in previous]
+    imported = []
+    for p in paths:
+        p = os.path.abspath(p)
+        if os.path.isdir(p) and p not in imported:
+            imported.append(p)
+        if os.path.isdir(p) and p not in input_dirs:
+            input_dirs.append(p)
+    drive_import_dirs = imported
+    refresh_input_listbox()
+    mark_dirty()
+    update_summary()
+
+def remove_selected_inputs():
+    global drive_import_dirs, drive_video_metadata, drive_rendered_output_dirs
+    sel = input_listbox.curselection()
+    if not sel: return
+    to_remove = [input_listbox.get(i) for i in sel]
+    for p in to_remove:
+        if p in input_dirs: input_dirs.remove(p)
+    for video_key, metadata in list(drive_video_metadata.items()):
+        source_path = metadata.get("source_path", video_key)
+        for removed in to_remove:
+            try:
+                if os.path.commonpath([os.path.abspath(source_path), os.path.abspath(removed)]) == os.path.abspath(removed):
+                    drive_video_metadata.pop(video_key, None)
+                    break
+            except ValueError:
+                pass
+    drive_import_dirs = [p for p in drive_import_dirs if p not in to_remove]
+    if not drive_video_metadata:
+        drive_rendered_output_dirs = []
+        drive_review_btn.config(state=tk.DISABLED)
+    refresh_input_listbox(); mark_dirty(); update_summary()
+
+def clear_all_inputs():
+    global input_dirs, drive_import_dirs, drive_video_metadata, drive_rendered_output_dirs
+    if messagebox.askyesno("Xác nhận", "Xoá toàn bộ thư mục Input?"):
+        input_dirs = []; drive_import_dirs = []; drive_video_metadata = {}; drive_rendered_output_dirs = []
+        refresh_input_listbox(); mark_dirty(); update_summary()
+        drive_review_btn.config(state=tk.DISABLED)
+
+def refresh_input_listbox():
+    input_listbox.delete(0, tk.END)
+    for p in input_dirs: input_listbox.insert(tk.END, p)
+
+# ---------- APP MANAGER ----------
+def open_custom_links_manager():
+    win = tk.Toplevel(root); win.title("Quản lý App (UNC)"); win.geometry("700x320"); win.transient(root); win.grab_set()
+    left = ttk.Frame(win, padding=8); left.grid(row=0, column=0, sticky="ns")
+    right = ttk.Frame(win, padding=8); right.grid(row=0, column=1, sticky="nsew"); right.columnconfigure(1, weight=1)
+
+    ttk.Label(left, text="App:").pack(anchor="w")
+    lst = tk.Listbox(left, width=26, height=12, exportselection=False); lst.pack()
+
+    ttk.Label(right, text="Tên App:").grid(row=0, column=0, sticky="e")
+    name = tk.StringVar(); ttk.Entry(right, textvariable=name).grid(row=0, column=1, sticky="ew", padx=4, columnspan=2)
+
+    ttk.Label(right, text="Đường dẫn UNC:").grid(row=1, column=0, sticky="e")
+    folder = tk.StringVar(); ttk.Entry(right, textvariable=folder).grid(row=1, column=1, sticky="ew", padx=4)
+    ttk.Button(right, text="Chọn…", command=lambda: folder.set(filedialog.askdirectory() or folder.get())).grid(row=1, column=2)
+
+    pin_var = tk.BooleanVar()
+    ttk.Checkbutton(right, text="⭐ Ghim App", variable=pin_var).grid(row=2, column=1, sticky="w", pady=6)
+
+    def refresh():
+        current = lst.get(lst.curselection()) if lst.curselection() else None
+        lst.delete(0, tk.END)
+        pins = [k for k, v in custom_links.items() if v.get("pinned")]
+        others = sorted([k for k in custom_links.keys() if k not in pins])
+        all_keys = pins + others
+        for k in all_keys: lst.insert(tk.END, k)
+        move_custom_link_combobox['values'] = all_keys
+        if current in all_keys:
+            idx = all_keys.index(current); lst.selection_set(idx); lst.see(idx)
+
+    def on_sel(evt=None):
+        if not lst.curselection():
+            name.set(""); folder.set(""); pin_var.set(False); return
+        k = lst.get(lst.curselection()); d = custom_links.get(k,{})
+        name.set(k); folder.set(d.get("folder","")); pin_var.set(d.get("pinned", False))
+
+    def save():
+        new_key = name.get().strip()
+        if not new_key: return
+        original_key = lst.get(lst.curselection()) if lst.curselection() else None
+        if original_key and original_key != new_key and original_key in custom_links:
+            del custom_links[original_key]
+        custom_links[new_key] = {"folder": folder.get().strip(), "pinned": pin_var.get()}
+        save_custom_links()
+        move_custom_link_var.set(new_key)
+        refresh()
+        try:
+            all_keys = list(move_custom_link_combobox['values'])
+            if new_key in all_keys:
+                idx = all_keys.index(new_key)
+                lst.selection_set(idx)
+                lst.see(idx)
+        except Exception:
+            pass
+        messagebox.showinfo("OK", "Đã lưu.", parent=win)
+        mark_dirty()
+
+    def delete():
+        if not lst.curselection(): return
+        k = lst.get(lst.curselection())
+        if messagebox.askyesno("Xoá", f"Xoá app '{k}'?", parent=win):
+            custom_links.pop(k, None); save_custom_links(); refresh(); name.set(""); folder.set(""); pin_var.set(False); mark_dirty()
+
+    def duplicate():
+        if not lst.curselection(): messagebox.showwarning("Chưa chọn", "Chọn App để nhân bản.", parent=win); return
+        original_key = lst.get(lst.curselection()); new_key = f"{original_key} Copy"; c=2
+        while new_key in custom_links: new_key = f"{original_key} Copy {c}"; c+=1
+        custom_links[new_key] = custom_links[original_key].copy()
+        save_custom_links(); refresh(); mark_dirty()
+
+    btn_frame = ttk.Frame(right); btn_frame.grid(row=3, column=0, columnspan=3, pady=8, sticky="ew")
+    ttk.Button(btn_frame, text="Lưu / Cập nhật", command=save).pack(side="left", expand=True, fill="x", padx=2)
+    ttk.Button(btn_frame, text="Nhân bản", command=duplicate).pack(side="left", expand=True, fill="x", padx=2)
+    ttk.Button(btn_frame, text="Xoá", command=delete).pack(side="left", expand=True, fill="x", padx=2)
+
+    lst.bind("<<ListboxSelect>>", on_sel)
+    refresh(); on_sel()
+
+# ---------- FINAL SETUP ----------
+def add_input_paths_from_clipboard():
+    if not pyperclip: return
+    add_input_paths(parse_drop_paths(pyperclip.paste() or ""))
+
+root.bind("<Control-s>", lambda e: save_all_settings())
+root.bind("<Control-S>", lambda e: save_all_settings())
+root.bind("<Control-r>", lambda e: process_btn.invoke())
+root.bind("<Control-R>", lambda e: process_btn.invoke())
+root.bind("<Control-v>", lambda e: add_input_paths_from_clipboard())
+root.bind("<Delete>",    lambda e: remove_selected_inputs())
+root.bind("<F2>",        lambda e: open_custom_links_manager())
+
+for v in [output_var, mode_var, bg_option_var, color_value, blur_value, move_custom_link_var,
+          user_email_var, gcs_creds_global_var, gcs_google_parent_var, drive_download_root_var]:
+    v.trace_add("write", mark_dirty)
+
+# Riêng Bucket Active cũng cần mark dirty nhưng đã xử lý ở on_bucket_change
+
+def save_all_settings(*_):
+    global _dirty
+    drive_inputs = {os.path.normcase(os.path.abspath(p)) for p in drive_import_dirs}
+    config["input_folders"]=[p for p in input_dirs if os.path.normcase(os.path.abspath(p)) not in drive_inputs]
+    config["output_folder"]=output_var.get()
+    config["mode"]=mode_var.get()
+    config["bg_style"]=bg_option_var.get()
+    config["color_color"]=color_value.get()
+    config["blur_value"]=blur_value.get()
+    config["move_destination"]=move_custom_link_var.get()
+    config["selected_apps"]=list(_selected_app_set)
+    config["user_email"]=user_email_var.get().strip()
+    config["use_gcs"]=use_gcs_var.get()
+    config["use_meta"]=use_meta_var.get()
+    config["use_google"]=use_google_var.get()
+    config["gcs_credentials_global"]=gcs_creds_global_var.get().strip()
+    config["gcs_google_parent_folder"]=gcs_google_parent_var.get().strip()
+    config["drive_download_root"]=drive_download_root_var.get().strip()
+    config["drive_auto_rename"]=drive_auto_rename_var.get()
+    for retired_key in ("asana_pat", "last_asana_task_id", "asana_project_url",
+                        "last_asana_task_name", "asana_field_gid", "asana_option_gid",
+                        "use_asana", "asana_pat_main"):
+        config.pop(retired_key, None)
+    
+    # Save gcs_streams map is handled inside save_config_data
+    save_config_data(config)
+    
+    _dirty = False
+    messagebox.showinfo("Lưu", "Đã lưu cài đặt.")
+
+def on_close():
+    if _dirty:
+        ans = messagebox.askyesnocancel("Thoát", "Bạn có thay đổi chưa lưu. Lưu trước khi thoát?")
+        if ans is None: return
+        if ans: save_all_settings()
+    root.destroy()
+root.protocol("WM_DELETE_WINDOW", on_close)
+
+refresh_input_listbox()
+update_summary()
+root.mainloop()

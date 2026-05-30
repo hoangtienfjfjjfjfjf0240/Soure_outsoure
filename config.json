@@ -1,0 +1,32 @@
+{
+    "input_folder": "D:/251001_Giaiphau_1/3",
+    "output_folder": "D:/260115_Localize/4/1",
+    "frames_output_folder": "C:\\AutoResize3.0\\Image",
+    "mode": "3_sizes",
+    "move_destination": "AI_Home_ios",
+    "frame_times": "1,2,3",
+    "bg_style": "blur",
+    "color_color": "#FEFBE7",
+    "blur_value": "30",
+    "move_option": "copy",
+    "user_email": "",
+    "input_folders": [],
+    "gcs_bucket_global": "meta-nms",
+    "gcs_credentials_global": "D:\\QUet\\tool_resize\\config222.json",
+    "use_gcs": true,
+    "gcs_streams": {
+        "Meta": "meta-nms",
+        "Google": "nms-youtube-prod"
+    },
+    "gcs_google_parent_folder": "Application Review",
+    "gcs_google_channels_list": [
+        "Application Review"
+    ],
+    "selected_apps": [
+        "iOS_Heart_Rate"
+    ],
+    "use_meta": true,
+    "use_google": true,
+    "drive_download_root": "D:\\QUet\\tool_resize\\drive_downloads",
+    "drive_auto_rename": false
+}

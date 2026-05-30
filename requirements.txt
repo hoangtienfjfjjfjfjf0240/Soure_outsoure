@@ -1,0 +1,6 @@
+requests
+tkinterdnd2
+google-auth
+google-cloud-storage
+pyperclip
+pyinstaller

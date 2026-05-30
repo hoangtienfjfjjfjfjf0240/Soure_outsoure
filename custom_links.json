@@ -1,0 +1,124 @@
+﻿{
+    "Clean_IOS": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - Clean iOS\\Video",
+        "asana_pat": "",
+        "gcs_bucket": "",
+        "gcs_credentials": ""
+    },
+    "Android_iNotebook": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android_NoteShell\\Video",
+        "pinned": false
+    },
+    "iDrama": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - Drama",
+        "pinned": false
+    },
+    "iOS_Remote_Roku_2": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - Remote Roku",
+        "pinned": false
+    },
+    "Health_Yoga_Master_iOS": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\IOS- Health_Yoga\\Video",
+        "pinned": false
+    },
+    "Android_Chat_AI_IAP": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - AI Chat IAP\\Video",
+        "pinned": false
+    },
+    "iOS_QRCode": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - QRCode\\Video",
+        "pinned": false
+    },
+    "iOS - iKcal": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - iKcal\\Video",
+        "pinned": false
+    },
+    "Android_Chat_AI_IAA_2": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android_LumosAI\\Video",
+        "pinned": false
+    },
+    "ai_Chat": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - AI Chat\\Video",
+        "pinned": false
+    },
+    "ai_Chat_IOS": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - Chat AI\\Video",
+        "pinned": false
+    },
+    "iOS_SleepTracker": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - Snoozy Better Sleep\\Video",
+        "pinned": false
+    },
+    "iOS_iNotebook": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\IOS-INOTEBook\\Video",
+        "pinned": false
+    },
+    "iOS_Translate": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - Translate\\Video",
+        "pinned": false
+    },
+    "Cast_cgt": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - CGT\\Video",
+        "pinned": false
+    },
+    "PDF_Reader_PDF_Editor": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - PDF3\\Video",
+        "pinned": false
+    },
+    "iOS_Heart_Rate": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - HeartRate\\Video",
+        "pinned": false
+    },
+    "Android_Translate_3": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android_Translate_3\\Video",
+        "pinned": false
+    },
+    "Begamob_Document": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - Doc 1\\Video",
+        "pinned": false
+    },
+    "Android_PDF_2": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - PDF2\\Video",
+        "pinned": false
+    },
+    "Word_Office": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - WO\\Video",
+        "pinned": false
+    },
+    "DramaOn_Android": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android_DramaShort\\Video",
+        "pinned": false
+    },
+    "Android_Heart_Rate": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android_Heart RAte\\Video",
+        "pinned": false
+    },
+    "File_Recovery_Android": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Andoid_File_Recovery\\Video",
+        "pinned": false
+    },
+    "Remote_Roku": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - Remote Universal\\Video",
+        "pinned": false
+    },
+    "cast_glitter": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - Glitter\\Video",
+        "pinned": false
+    },
+    "Remote_Roku_Org": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - Remote Roku Org\\Video",
+        "pinned": false
+    },
+    "Android_Translate_All_2": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - Translate 2\\Video",
+        "pinned": false
+    },
+    "AI_Home": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android_AI_Home",
+        "pinned": false
+    },
+    "AI_Home_ios": {
+        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\IOS-AI-Home",
+        "pinned": false
+    }
+}

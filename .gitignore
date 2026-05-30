@@ -14,6 +14,9 @@ _test_drive_asset/
 config222.json
 *.zip
 *.exe
+!bin/
+!bin/ffmpeg.exe
+!bin/ffprobe.exe
 *.mp4
 *.mov
 *.avi

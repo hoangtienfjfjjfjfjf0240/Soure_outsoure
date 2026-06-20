@@ -10,6 +10,8 @@ import sys
 import requests
 import time
 import re
+import ssl
+import tempfile
 from urllib.parse import quote
 from datetime import datetime, timedelta
 import tkinterdnd2 as dnd
@@ -53,6 +55,43 @@ def app_base_dir():
 BASE_DIR = app_base_dir()
 CONFIG_FILE = os.path.join(BASE_DIR, "config.json")
 CUSTOM_LINKS_FILE = os.path.join(BASE_DIR, "custom_links.json")
+
+def configure_ssl_trust():
+    try:
+        import certifi
+        certifi_bundle = certifi.where()
+        cache_root = os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()
+        cache_dir = os.path.join(cache_root, "AutoResizeTool")
+        os.makedirs(cache_dir, exist_ok=True)
+        bundle_path = os.path.join(cache_dir, "windows-ca-bundle.pem")
+
+        with open(certifi_bundle, "rb") as source:
+            bundle = bytearray(source.read())
+        if bundle and not bundle.endswith(b"\n"):
+            bundle.extend(b"\n")
+
+        if sys.platform == "win32" and hasattr(ssl, "enum_certificates"):
+            seen = set()
+            for store_name in ("ROOT", "CA"):
+                try:
+                    certificates = ssl.enum_certificates(store_name)
+                except OSError:
+                    continue
+                for certificate, encoding, _trust in certificates:
+                    if encoding != "x509_asn" or certificate in seen:
+                        continue
+                    seen.add(certificate)
+                    bundle.extend(ssl.DER_cert_to_PEM_cert(certificate).encode("ascii"))
+
+        with open(bundle_path, "wb") as target:
+            target.write(bundle)
+        os.environ["REQUESTS_CA_BUNDLE"] = bundle_path
+        os.environ["SSL_CERT_FILE"] = bundle_path
+        return bundle_path
+    except Exception:
+        return ""
+
+SSL_CA_BUNDLE = configure_ssl_trust()
 
 def bundled_exe(name):
     exe_name = f"{name}.exe" if os.name == "nt" else name
@@ -119,7 +158,8 @@ def load_config():
     # Defaults
     if "input_folders" not in config: config["input_folders"] = []
     if "output_folder" not in config: config["output_folder"] = ""
-    if "mode" not in config: config["mode"] = "8_sizes"
+    if "mode" not in config: config["mode"] = "3_sizes"
+    config["mode"] = "3_sizes"
     if "bg_style" not in config: config["bg_style"] = "color"
     if "color_color" not in config: config["color_color"] = "#FEFBE7"
     if "blur_value" not in config: config["blur_value"] = "30"
@@ -308,7 +348,10 @@ def make_drive_session(creds_path):
     if not creds_path or not os.path.isfile(creds_path):
         raise RuntimeError("Chưa chọn đúng Credentials JSON cho service account.")
     creds = service_account.Credentials.from_service_account_file(creds_path, scopes=DRIVE_SCOPES)
-    return AuthorizedSession(creds)
+    session = AuthorizedSession(creds)
+    if SSL_CA_BUNDLE:
+        session.verify = SSL_CA_BUNDLE
+    return session
 
 def drive_api_get(session, url, params=None, stream=False):
     r = session.get(url, params=params or {}, stream=stream, timeout=60)
@@ -511,7 +554,7 @@ def open_drive_asset_editor(start_after_save=False):
     ttk.Label(header, text="Rà tên output video Drive", font=("Segoe UI Semibold", 14)).pack(anchor="w")
     ttk.Label(
         header,
-        text="Mỗi video sẽ tạo 1 folder riêng và luôn render đủ 8 size. Label bao gồm cả Ver/POD.",
+        text="Mỗi video sẽ tạo 1 folder riêng và render 3 size: 9:16, 16:9, 1:1. Label bao gồm cả Ver/POD.",
         foreground="#626b7a",
     ).pack(anchor="w", pady=(4, 0))
 
@@ -566,7 +609,7 @@ def open_drive_asset_editor(start_after_save=False):
 
     actions = ttk.Frame(win, padding=(16, 8, 16, 16))
     actions.pack(fill="x")
-    ttk.Label(actions, text="Tên video: Theme_Label_Size_Date_OS_Seconds.mp4", foreground="#626b7a").pack(side="left")
+    ttk.Label(actions, text="Tên video: Theme_Label_Size_Date.mp4", foreground="#626b7a").pack(side="left")
 
     def save_rows(and_run=False):
         folders = set()
@@ -590,7 +633,7 @@ def open_drive_asset_editor(start_after_save=False):
                 "label": label,
                 "date_code": date_code,
             })
-        drive_import_status_var.set(f"Đã duyệt tên {len(editable_rows)} video Drive - sẵn sàng render 8 size.")
+        drive_import_status_var.set(f"Đã duyệt tên {len(editable_rows)} video Drive - sẵn sàng render 3 size.")
         win.destroy()
         if and_run:
             threading.Thread(target=_main_workflow_worker, daemon=True).start()
@@ -734,13 +777,14 @@ def upload_output_to_gcs(output_root: str, app_tag: str, bucket_name: str,
     return links
 
 # ----------------- PIPELINE -----------------
-def sizes_for_mode(m):
-    if m == "3_sizes":
-        return [("_916","1080:1920"),("_169","1920:1080"),("_11","1080:1080")]
-    if m == "4_sizes_meta":
-        return [("_34","1080:1440"),("_916","1080:1920"),("_45","1080:1350"),("_11","1080:1080")]
-    return [("_11","1080:1080"),("_23","1080:1620"),("_32","1620:1080"),("_34","1080:1440"),
-            ("_43","1440:1080"),("_45","1080:1350"),("_169","1920:1080"),("_916","1080:1920")]
+PRIMARY_RESIZE_SIZES = [
+    ("_916", "1080:1920"),
+    ("_169", "1920:1080"),
+    ("_11", "1080:1080"),
+]
+
+def sizes_for_mode(_mode):
+    return PRIMARY_RESIZE_SIZES[:]
 
 def get_selected_apps():
     return sorted(_selected_app_set)
@@ -803,8 +847,7 @@ def process_videos_func():
     qual_preset, qual_crf = "ultrafast", "23"
     bg = bg_option_var.get()
     standard_sizes = sizes_for_mode(mode)
-    drive_sizes = sizes_for_mode("8_sizes")
-    ops = sum(len(drive_sizes if path_key(path) in drive_video_metadata else standard_sizes) for path in files)
+    ops = sum(len(standard_sizes) for _path in files)
     done = 0
     drive_rendered_output_dirs = []
 
@@ -820,7 +863,7 @@ def process_videos_func():
         top_name = os.path.basename(this_root.rstrip("/\\"))
         rel_dir = os.path.dirname(rel_in_root)
         drive_metadata = drive_video_metadata.get(path_key(path))
-        current_sizes = drive_sizes if drive_metadata else standard_sizes
+        current_sizes = standard_sizes
         if drive_metadata and (not drive_metadata.get("theme") or not drive_metadata.get("label")):
             messagebox.showerror("Drive", f"Video chưa có Theme / Label:\n{drive_metadata.get('source_name', base)}")
             return False
@@ -949,6 +992,7 @@ def _main_workflow_worker():
     global internal_unc_links, cloud_console_links, cancel_flag
     cancel_flag = False
     internal_unc_links, cloud_console_links = [], []
+    upload_warnings = []
     clear_link_widgets()
     set_ui_for_processing(True)
 
@@ -1011,14 +1055,24 @@ def _main_workflow_worker():
                         on_progress=_on_prog, allowed_subfolders=subfolders_to_copy)
                     cloud_console_links.extend(links)
                 except Exception as e:
-                    messagebox.showerror("GCS", f"[{tag}/{sn}] Lỗi:\n{e}")
+                    upload_warnings.append(f"[{tag}/{sn}] {e}")
+                    progress_status_label.config(text=f"Bỏ qua upload {sn} cho {tag}")
+                    upload_count_label.config(text="")
+                    root.update_idletasks()
 
     # Display results
     _display_link_results()
 
     set_ui_for_processing(False)
-    progress_status_label.config(text="Hoàn tất!")
-    messagebox.showinfo("Thành công", "Quy trình đã hoàn tất.")
+    if upload_warnings:
+        progress_status_label.config(text="Hoàn tất resize, có bỏ qua upload cloud.")
+        summary = "\n".join(upload_warnings[:12])
+        if len(upload_warnings) > 12:
+            summary += f"\n... và {len(upload_warnings) - 12} lỗi upload khác."
+        messagebox.showwarning("Hoàn tất có cảnh báo", f"Resize đã xong. Một số upload cloud bị bỏ qua:\n\n{summary}")
+    else:
+        progress_status_label.config(text="Hoàn tất!")
+        messagebox.showinfo("Thành công", "Quy trình đã hoàn tất.")
 
 def _display_link_results():
     """Hiển thị kết quả links phân nhóm trên panel kết quả."""
@@ -1052,6 +1106,7 @@ def _display_link_results():
 def retry_gcs_upload_worker():
     global cancel_flag, cloud_console_links
     cancel_flag = False
+    upload_warnings = []
     if not use_gcs_var.get():
         messagebox.showwarning("Lỗi", "Chưa tích 'Dùng GCS'."); return
     src_folder = output_var.get()
@@ -1092,13 +1147,23 @@ def retry_gcs_upload_worker():
                     progress_status_label.config(text=f"Re-up {_s}: {short}")
                     upload_count_label.config(text=f"{d}/{t}")
                     root.update_idletasks()
-                lnk = upload_output_to_gcs(output_root=src_folder, app_tag=pt, bucket_name=bk,
-                                            creds_json_path=creds, on_progress=_p, allowed_subfolders=subfolders)
-                if lnk: cloud_console_links.extend(lnk)
+                try:
+                    lnk = upload_output_to_gcs(output_root=src_folder, app_tag=pt, bucket_name=bk,
+                                                creds_json_path=creds, on_progress=_p, allowed_subfolders=subfolders)
+                    if lnk: cloud_console_links.extend(lnk)
+                except Exception as e:
+                    upload_warnings.append(f"[{tag}/{sn}] {e}")
+                    progress_status_label.config(text=f"Bỏ qua re-upload {sn} cho {tag}")
+                    upload_count_label.config(text="")
+                    root.update_idletasks()
         _display_link_results()
-        messagebox.showinfo("OK", "Re-upload thành công!")
-    except Exception as e:
-        messagebox.showerror("GCS", f"Lỗi:\n{e}")
+        if upload_warnings:
+            summary = "\n".join(upload_warnings[:12])
+            if len(upload_warnings) > 12:
+                summary += f"\n... và {len(upload_warnings) - 12} lỗi upload khác."
+            messagebox.showwarning("GCS", f"Re-upload đã chạy xong, một số mục bị bỏ qua:\n\n{summary}")
+        else:
+            messagebox.showinfo("OK", "Re-upload thành công!")
     finally:
         set_ui_for_processing(False); progress_status_label.config(text="Sẵn sàng"); upload_count_label.config(text="")
 
@@ -1106,6 +1171,7 @@ def retry_gcs_upload_worker():
 def direct_upload_gcs_worker():
     global cancel_flag, cloud_console_links
     cancel_flag = False
+    upload_warnings = []
     if not use_gcs_var.get():
         messagebox.showwarning("Lỗi", "Chưa tích 'Dùng GCS'."); return
     if not input_dirs:
@@ -1143,13 +1209,23 @@ def direct_upload_gcs_worker():
                         progress_status_label.config(text=f"Up {_s} [{_f}]: {short}")
                         upload_count_label.config(text=f"{d}/{t}")
                         root.update_idletasks()
-                    lnk = upload_output_to_gcs(output_root=rfu, app_tag=pfx, bucket_name=bk,
-                                                creds_json_path=creds, on_progress=_p, allowed_subfolders=[fp])
-                    if lnk: cloud_console_links.extend(lnk)
+                    try:
+                        lnk = upload_output_to_gcs(output_root=rfu, app_tag=pfx, bucket_name=bk,
+                                                    creds_json_path=creds, on_progress=_p, allowed_subfolders=[fp])
+                        if lnk: cloud_console_links.extend(lnk)
+                    except Exception as e:
+                        upload_warnings.append(f"[{tag}/{sn}/{fn}] {e}")
+                        progress_status_label.config(text=f"Bỏ qua direct upload {sn} cho {fn}")
+                        upload_count_label.config(text="")
+                        root.update_idletasks()
         _display_link_results()
-        messagebox.showinfo("OK", f"Upload {len(input_dirs)} folder xong!")
-    except Exception as e:
-        messagebox.showerror("Lỗi", f"Lỗi:\n{e}")
+        if upload_warnings:
+            summary = "\n".join(upload_warnings[:12])
+            if len(upload_warnings) > 12:
+                summary += f"\n... và {len(upload_warnings) - 12} lỗi upload khác."
+            messagebox.showwarning("GCS", f"Upload đã chạy xong, một số mục bị bỏ qua:\n\n{summary}")
+        else:
+            messagebox.showinfo("OK", f"Upload {len(input_dirs)} folder xong!")
     finally:
         set_ui_for_processing(False); progress_status_label.config(text="Sẵn sàng"); upload_count_label.config(text="")
 
@@ -1502,7 +1578,7 @@ for p in config.get("input_folders", []):
         pass
     input_dirs.append(p)
 output_var.set(config.get("output_folder",""))
-mode_var.set(config.get("mode","8_sizes"))
+mode_var.set("3_sizes")
 bg_option_var.set(config.get("bg_style","color"))
 color_value.set(config.get("color_color","#FEFBE7"))
 blur_value.set(config.get("blur_value","30"))
@@ -1610,8 +1686,7 @@ f2 = ttk.LabelFrame(main, text="2. Kích thước resize", padding=10)
 f2.grid(row=2,column=0,sticky="ew",pady=6)
 row = ttk.Frame(f2); row.pack(fill="x")
 ttk.Label(row, text="Gói:").pack(side="left")
-for lbl,val in [("8 kích thước chuẩn","8_sizes"),("3 kích thước chính","3_sizes"),("4 size Meta","4_sizes_meta")]:
-    ttk.Radiobutton(row, text=lbl, variable=mode_var, value=val, command=mark_dirty).pack(side="left", padx=6)
+ttk.Radiobutton(row, text="3 kích thước chính (9:16, 16:9, 1:1)", variable=mode_var, value="3_sizes", command=mark_dirty).pack(side="left", padx=6)
 
 f3 = ttk.LabelFrame(main, text="3. Xử lý nền", padding=10)
 f3.grid(row=3,column=0,sticky="ew",pady=6)

@@ -1,4 +1,4 @@
-﻿{
+{
     "Clean_IOS": {
         "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - Clean iOS\\Video",
         "asana_pat": "",
@@ -19,6 +19,22 @@
     },
     "Health_Yoga_Master_iOS": {
         "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\IOS- Health_Yoga\\Video",
+        "pinned": false
+    },
+    "iHealth": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Health_Yoga_Master_iOS\\Creative Ads\\Video",
+        "pinned": false
+    },
+    "iOS_Facescan": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\ios_face_scanner\\Creative Ads\\Video",
+        "pinned": false
+    },
+    "Facescan": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\ios_face_scanner\\Creative Ads\\Video",
+        "pinned": false
+    },
+    "StressWatch": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\IOS_Stress watch\\Creative Ads\\Video",
         "pinned": false
     },
     "Android_Chat_AI_IAP": {

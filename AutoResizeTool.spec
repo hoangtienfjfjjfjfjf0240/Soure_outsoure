@@ -1,4 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
+import os
 from PyInstaller.utils.hooks import collect_submodules
 from PyInstaller.utils.hooks import collect_all
 
@@ -11,6 +12,12 @@ hiddenimports += collect_submodules('google.oauth2')
 hiddenimports += collect_submodules('google.auth')
 tmp_ret = collect_all('tkinterdnd2')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
+
+ffmpeg_bin = r'C:\ffmpeg\bin'
+for exe_name in ('ffmpeg.exe', 'ffprobe.exe'):
+    exe_path = os.path.join(ffmpeg_bin, exe_name)
+    if os.path.isfile(exe_path):
+        binaries.append((exe_path, 'bin'))
 
 
 a = Analysis(

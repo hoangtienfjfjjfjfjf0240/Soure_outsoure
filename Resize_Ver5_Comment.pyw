@@ -102,6 +102,7 @@ def bundled_exe(name):
     exe_name = f"{name}.exe" if os.name == "nt" else name
     candidates = [
         os.path.join(BASE_DIR, "bin", exe_name),
+        os.path.join(BASE_DIR, "_internal", "bin", exe_name),
         os.path.join(BASE_DIR, exe_name),
         exe_name,
         name,
@@ -189,6 +190,8 @@ def load_config():
     if "drive_download_root" not in config: config["drive_download_root"] = os.path.join(BASE_DIR, "drive_downloads")
     if "drive_auto_rename" not in config: config["drive_auto_rename"] = False
     if "drive_oauth_client_file" not in config: config["drive_oauth_client_file"] = os.path.join(BASE_DIR, "oauth_client.json")
+    if "output_naming_mode" not in config: config["output_naming_mode"] = "OS"
+    if "w2w_flow_name" not in config: config["w2w_flow_name"] = ""
     
     # Parent folder selected
     if "gcs_google_parent_folder" not in config: config["gcs_google_parent_folder"] = "Application Tools T1"
@@ -348,12 +351,14 @@ def initial_drive_asset_metadata(source_name):
     app_code = parts[1] if len(parts) > 1 else ""
     label = parts[2] if len(parts) > 2 else ""
     language = parts[3].upper() if len(parts) > 3 else ""
+    w2w_flow_token = parts[4] if len(parts) > 4 else ""
     return {
         "source_name": source_name,
         "theme": theme,
         "app_code": app_code,
         "label": label,
         "language": language,
+        "w2w_flow_token": sanitize_filename(w2w_flow_token).strip("_ "),
         "date_code": datetime.now().strftime("%y%m%d"),
         "structured_name": bool(theme and app_code and label and language),
     }
@@ -373,9 +378,20 @@ def drive_asset_folder_name(metadata):
 def drive_asset_file_name(metadata, size_suffix, duration_sec):
     size_code = size_suffix.lstrip("_")
     duration_code = f"{max(int(duration_sec or 0), 0)}s"
-    return sanitize_filename(
-        f"{metadata['theme']}_{metadata['app_code']}_{metadata['label']}_{metadata['language']}_OS_{size_code}_{duration_code}_{metadata['date_code']}"
-    ) + ".mp4"
+    naming_mode = "OS"
+    if "output_naming_mode_var" in globals():
+        naming_mode = (output_naming_mode_var.get() or "OS").strip().upper()
+    elif config.get("output_naming_mode"):
+        naming_mode = str(config.get("output_naming_mode", "OS")).strip().upper()
+
+    if naming_mode == "W2W":
+        flow_token = sanitize_filename(metadata.get("w2w_flow_token", "")).strip("_ ")
+        if flow_token and not flow_token.upper().startswith("W2W"):
+            flow_token = f"W2W{flow_token}"
+        name = f"{metadata['theme']}_{metadata['app_code']}_{metadata['label']}_{metadata['language']}_{flow_token}_{size_code}_{duration_code}_{metadata['date_code']}"
+    else:
+        name = f"{metadata['theme']}_{metadata['app_code']}_{metadata['label']}_{metadata['language']}_OS_{size_code}_{duration_code}_{metadata['date_code']}"
+    return sanitize_filename(name) + ".mp4"
 
 def infer_structured_asset_metadata(path):
     metadata = initial_drive_asset_metadata(os.path.basename(path))
@@ -383,6 +399,24 @@ def infer_structured_asset_metadata(path):
         return None
     metadata["source_path"] = os.path.abspath(path)
     return metadata
+
+def resolve_w2w_flow_token(metadata=None):
+    flow_token = ""
+    if metadata:
+        flow_token = sanitize_filename((metadata.get("w2w_flow_token") or "").strip()).strip("_ ")
+    if flow_token and not flow_token.upper().startswith("W2W"):
+        flow_token = f"W2W{flow_token}"
+    return flow_token
+
+def validate_output_naming_metadata(metadata):
+    naming_mode = "OS"
+    if "output_naming_mode_var" in globals():
+        naming_mode = (output_naming_mode_var.get() or "OS").strip().upper()
+    elif config.get("output_naming_mode"):
+        naming_mode = str(config.get("output_naming_mode", "OS")).strip().upper()
+    if naming_mode == "W2W" and not resolve_w2w_flow_token(metadata):
+        return "Chua co ten luong W2W trong ten video input."
+    return ""
 
 def drive_oauth_token_file():
     return os.path.join(app_cache_dir(), "drive_oauth_token.json")
@@ -635,7 +669,7 @@ def get_drive_file_meta(session, file_id):
     params = {"fields": "id,name,mimeType,size", "supportsAllDrives": "true"}
     return drive_api_get(session, url, params=params).json()
 
-def list_drive_folder_files(session, folder_id, rel_path=""):
+def list_drive_folder_files(session, folder_id, rel_path="", include_subfolders=False):
     files = []
     page_token = None
     while True:
@@ -653,7 +687,9 @@ def list_drive_folder_files(session, folder_id, rel_path=""):
         for item in data.get("files", []):
             name = sanitize_filename(item.get("name", "untitled"))
             if item.get("mimeType") == "application/vnd.google-apps.folder":
-                files.extend(list_drive_folder_files(session, item["id"], os.path.join(rel_path, name)))
+                if include_subfolders:
+                    files.extend(list_drive_folder_files(session, item["id"], os.path.join(rel_path, name), include_subfolders=True))
+                continue
             else:
                 item["_rel_path"] = rel_path
                 files.append(item)
@@ -677,6 +713,21 @@ def next_unique_path(path):
         if not os.path.exists(candidate):
             return candidate
         i += 1
+
+def should_skip_input_video_file(dirpath, filename):
+    lower_name = filename.lower()
+    if not lower_name.endswith(VIDEO_EXTS):
+        return True
+    if re.search(r"_old_20\d{6}(?:-\d{6})?", lower_name):
+        return True
+
+    stem, ext = os.path.splitext(filename)
+    dup_match = re.match(r"^(?P<base>.+)_(?P<copy>\d+)$", stem)
+    if dup_match:
+        original_name = f"{dup_match.group('base')}{ext}"
+        if os.path.exists(os.path.join(dirpath, original_name)):
+            return True
+    return False
 
 def drive_output_name(meta, index):
     original = sanitize_filename(meta.get("name", f"drive_file_{index}"))
@@ -703,7 +754,7 @@ def download_drive_file(session, file_meta, dest_dir, index):
 def folder_has_videos(path):
     for dirpath, _, filenames in os.walk(path):
         for filename in filenames:
-            if filename.lower().endswith(VIDEO_EXTS):
+            if not should_skip_input_video_file(dirpath, filename):
                 return True
     return False
 
@@ -1008,7 +1059,7 @@ def open_drive_asset_editor(start_after_save=False):
     ttk.Label(header, text="Ra ten output video Drive", font=("Segoe UI Semibold", 14)).pack(anchor="w")
     ttk.Label(
         header,
-        text="Tool se dat folder theo YYMM/YYMMDD/Theme va ten file theo Theme_App_Label_NgonNgu_OS_Size_Duration_Date.mp4.",
+        text="Tool se dat folder theo YYMM/YYMMDD/Theme. Ten video se ra theo OS hoac W2W tuy setting hien tai.",
         foreground="#626b7a",
     ).pack(anchor="w", pady=(4, 0))
 
@@ -1089,7 +1140,7 @@ def open_drive_asset_editor(start_after_save=False):
 
     actions = ttk.Frame(win, padding=(16, 8, 16, 16))
     actions.pack(fill="x")
-    ttk.Label(actions, text="Ten video: Theme_App_Label_NgonNgu_OS_Size_Duration_Date.mp4", foreground="#626b7a").pack(side="left")
+    ttk.Label(actions, text="Ten video: Theme_App_Label_NgonNgu_OS_Size_Duration_Date hoac Theme_App_Label_NgonNgu_W2WFlow_Size_Duration_Date.mp4", foreground="#626b7a").pack(side="left")
 
     def save_rows(and_run=False):
         for row in editable_rows:
@@ -1111,6 +1162,7 @@ def open_drive_asset_editor(start_after_save=False):
                 "app_code": app_code,
                 "label": label,
                 "language": language,
+                "w2w_flow_token": drive_video_metadata[row["video_key"]].get("w2w_flow_token", ""),
                 "date_code": date_code,
                 "structured_name": True,
             })
@@ -1328,7 +1380,7 @@ def process_videos_func():
             if not os.path.isdir(root_dir): continue
             for dirpath, _, filenames in os.walk(root_dir):
                 for filename in filenames:
-                    if filename.lower().endswith((".mp4", ".mov", ".avi", ".mkv")):
+                    if not should_skip_input_video_file(dirpath, filename):
                         files.append(os.path.join(dirpath, filename))
                         file_roots.append(root_dir)
 
@@ -1656,7 +1708,7 @@ def process_videos_func():
                 continue
             for dirpath, _, filenames in os.walk(root_dir):
                 for filename in filenames:
-                    if filename.lower().endswith(VIDEO_EXTS):
+                    if not should_skip_input_video_file(dirpath, filename):
                         files.append(os.path.join(dirpath, filename))
                         file_roots.append(root_dir)
 
@@ -1698,6 +1750,10 @@ def process_videos_func():
             or not active_metadata.get("language")
         ):
             messagebox.showerror("Drive", f"Video chua du Theme / App / Label / Ngon ngu:\n{active_metadata.get('source_name', base)}")
+            return False
+        naming_error = validate_output_naming_metadata(active_metadata) if active_metadata else ""
+        if naming_error:
+            messagebox.showerror("Dat ten output", naming_error)
             return False
 
         for suf, dims in standard_sizes:
@@ -2412,6 +2468,8 @@ drive_auto_rename_var = tk.BooleanVar(value=False)
 drive_oauth_client_var = tk.StringVar()
 drive_auth_status_var = tk.StringVar(value="Drive auth: Chưa có oauth_client.json")
 drive_import_status_var = tk.StringVar(value="Dan nhieu link Drive; tai xong ra Theme / App / Label / Ngon ngu truoc khi render.")
+output_naming_mode_var = tk.StringVar(value="OS")
+w2w_flow_name_var = tk.StringVar()
 
 # Load
 load_config()
@@ -2438,7 +2496,7 @@ asana_field_gid_var.set(config.get("asana_field_gid",""))
 asana_option_gid_var.set(config.get("asana_option_gid",""))
 gcs_creds_global_var.set(config.get("gcs_credentials_global",""))
 use_asana_var.set(False)
-use_gcs_var.set(config.get("use_gcs", False))
+use_gcs_var.set(False)
 use_meta_var.set(config.get("use_meta", True))
 use_google_var.set(config.get("use_google", False))
 main_asana_pat_var.set(config.get("asana_pat_main", ""))
@@ -2446,6 +2504,8 @@ gcs_google_parent_var.set(config.get("gcs_google_parent_folder", "Application To
 drive_download_root_var.set(config.get("drive_download_root", os.path.join(BASE_DIR, "drive_downloads")))
 drive_auto_rename_var.set(config.get("drive_auto_rename", False))
 drive_oauth_client_var.set(config.get("drive_oauth_client_file", os.path.join(BASE_DIR, "oauth_client.json")))
+output_naming_mode_var.set(str(config.get("output_naming_mode", "OS")).strip().upper() or "OS")
+w2w_flow_name_var.set(config.get("w2w_flow_name", ""))
 _selected_app_set.update(config.get("selected_apps", []))
 
 # Init GCS Stream Bucket (Default Meta)
@@ -2455,26 +2515,36 @@ refresh_drive_auth_status_text()
 def update_summary():
     apps = get_selected_apps()
     app_txt = ", ".join(apps) if apps else "Chưa chọn app"
-    txt = f"{app_txt}   |   {len(input_dirs)} folder input   |   Output: {output_var.get() or 'Chưa chọn'}"
+    txt = f"{app_txt}   |   Output: {output_var.get() or 'Chua chon'}"
     summary_lbl.config(text=txt)
 
 summary = ttk.Frame(main, padding=(2,0,2,10), style="Shell.TFrame")
-main.columnconfigure(0, weight=5)
-main.columnconfigure(1, weight=4)
+main.columnconfigure(0, weight=7, minsize=760)
+main.columnconfigure(1, weight=5, minsize=430)
+main.rowconfigure(1, weight=1)
 summary.grid(row=0,column=0,sticky="ew", columnspan=2)
 ttk.Label(summary, text="Auto Resize & Upload", style="Title.TLabel").pack(anchor="w")
 summary_lbl = ttk.Label(summary, text="", anchor="w", style="Shell.TLabel")
 summary_lbl.pack(fill="x", pady=(4, 0))
 update_summary()
 
-# LEFT COLUMN
-f1 = ttk.LabelFrame(main, text="1. Nguồn video và thư mục đầu ra", padding=12)
-f1.grid(row=1,column=0,sticky="nsew",pady=(0,6))
-f1.columnconfigure(0, weight=1); f1.columnconfigure(1, weight=0)
-f1.rowconfigure(3, weight=1, minsize=58)
-main.rowconfigure(1, weight=1)
+left_col = ttk.Frame(main, style="Shell.TFrame")
+left_col.grid(row=1, column=0, sticky="nsew")
+left_col.columnconfigure(0, weight=1)
+left_col.rowconfigure(1, weight=1)
 
-input_listbox = tk.Listbox(f1, selectmode=tk.EXTENDED, height=8, bg="#f1f4fb", fg="#171b24",
+right_col = ttk.Frame(main, style="Shell.TFrame")
+right_col.grid(row=1, column=1, sticky="nsew", padx=(12,0))
+right_col.columnconfigure(0, weight=1)
+right_col.rowconfigure(0, weight=1)
+
+# LEFT COLUMN
+f1 = ttk.LabelFrame(left_col, text="1. Nguồn video và thư mục đầu ra", padding=12)
+f1.grid(row=0,column=0,sticky="nsew",pady=(0,6))
+f1.columnconfigure(0, weight=1); f1.columnconfigure(1, weight=0)
+f1.rowconfigure(3, weight=0, minsize=0)
+
+input_listbox = tk.Listbox(f1, selectmode=tk.EXTENDED, height=4, bg="#f1f4fb", fg="#171b24",
                            selectbackground="#dbeafe", selectforeground="#171b24",
                            highlightthickness=1, highlightbackground="#d7deea", relief="flat")
 input_listbox.grid(row=3, column=0, sticky="nsew")
@@ -2491,6 +2561,9 @@ ttk.Button(btns, text="Xoá chọn", command=lambda: remove_selected_inputs()).p
 ttk.Button(btns, text="Xoá hết", command=lambda: clear_all_inputs()).pack(side="left")
 paste_inputs_btn = ttk.Button(btns, text="Dán đường dẫn", command=lambda: add_input_paths(parse_drop_paths(pyperclip.paste() or "")) if pyperclip else None)
 paste_inputs_btn.pack(side="left", padx=4)
+input_listbox.grid_remove()
+scroll1.grid_remove()
+btns.grid_remove()
 
 drive_box = ttk.LabelFrame(f1, text="Google Drive - nhập folder hoặc file video", padding=10)
 drive_box.grid(row=0, column=0, columnspan=2, sticky="ew")
@@ -2528,16 +2601,16 @@ ttk.Checkbutton(drive_opts, text="Đổi tên theo format", variable=drive_auto_
 drive_btns = ttk.Frame(drive_box)
 drive_btns.grid(row=3, column=0, columnspan=4, sticky="ew", pady=(6,0))
 drive_btns.columnconfigure(0, weight=1); drive_btns.columnconfigure(1, weight=1)
-drive_download_btn = ttk.Button(drive_btns, text="Tải Drive vào Input", style="Primary.TButton", command=lambda: threading.Thread(target=lambda: download_drive_links(False, True), daemon=True).start())
+drive_download_btn = ttk.Button(drive_btns, text="Chi tai ve", command=lambda: threading.Thread(target=lambda: download_drive_links(False, True), daemon=True).start())
 drive_download_btn.grid(row=0, column=0, sticky="ew", padx=(0,2))
-drive_download_run_btn = ttk.Button(drive_btns, text="Tải và chạy ngay", command=lambda: threading.Thread(target=lambda: download_drive_links(True), daemon=True).start())
+drive_download_run_btn = ttk.Button(drive_btns, text="Tai va chay ngay", style="Primary.TButton", command=lambda: threading.Thread(target=lambda: download_drive_links(True), daemon=True).start())
 drive_download_run_btn.grid(row=0, column=1, sticky="ew", padx=(2,0))
 drive_review_btn = ttk.Button(drive_box, text="Ra ten video Drive", state="disabled",
                                command=lambda: open_drive_asset_editor(False))
 drive_review_btn.grid(row=4, column=3, sticky="e", pady=(5,0))
 ttk.Label(drive_box, textvariable=drive_import_status_var, foreground="#0f9f6e").grid(
     row=4, column=0, columnspan=3, sticky="w", pady=(5,0))
-out = ttk.Frame(f1); out.grid(row=1,column=0,columnspan=2,sticky="ew",pady=(6,0))
+out = ttk.Frame(drive_box); out.grid(row=5,column=0,columnspan=4,sticky="ew",pady=(8,0))
 out.columnconfigure(1, weight=1)
 ttk.Label(out, text="Thư mục output:").grid(row=0,column=0,sticky="w")
 output_entry = ttk.Entry(out, textvariable=output_var)
@@ -2553,13 +2626,18 @@ suggest_out_btn = ttk.Button(out, text="Tạo mới", command=suggest_output)
 suggest_out_btn.grid(row=0,column=2,padx=4)
 ttk.Button(out, text="Chọn...", command=lambda: output_var.set(filedialog.askdirectory() or output_var.get())).grid(row=0,column=3)
 
-f2 = ttk.LabelFrame(main, text="2. Kích thước resize", padding=10)
+f2 = ttk.LabelFrame(left_col, text="2. Kích thước resize", padding=10)
 f2.grid(row=2,column=0,sticky="ew",pady=6)
+name_row = ttk.Frame(f2); name_row.pack(fill="x", pady=(0,8))
+ttk.Label(name_row, text="Kiểu tên output:").pack(side="left")
+ttk.Radiobutton(name_row, text="OS", variable=output_naming_mode_var, value="OS", command=mark_dirty).pack(side="left", padx=6)
+ttk.Radiobutton(name_row, text="W2W", variable=output_naming_mode_var, value="W2W", command=mark_dirty).pack(side="left", padx=6)
+ttk.Label(name_row, text="W2W tu dong lay ten luong tu ten video", foreground="#626b7a").pack(side="left", padx=(12,4))
 row = ttk.Frame(f2); row.pack(fill="x")
 ttk.Label(row, text="Gói:").pack(side="left")
 ttk.Radiobutton(row, text="4 kích thước chính (9:16, 1:1, 16:9, 4:5)", variable=mode_var, value="4_sizes", command=mark_dirty).pack(side="left", padx=6)
 
-f3 = ttk.LabelFrame(main, text="3. Xử lý nền", padding=10)
+f3 = ttk.LabelFrame(left_col, text="3. Xử lý nền", padding=10)
 f3.grid(row=3,column=0,sticky="ew",pady=6)
 f3.columnconfigure(3, weight=1)
 ttk.Label(f3,text="Kiểu:").grid(row=0,column=0,sticky="w")
@@ -2574,8 +2652,8 @@ def _bg_change(*_):
     elif bg_option_var.get()=="blur": dyn_lbl.config(text="Mờ:"); entry_blur.grid(row=0,column=3,sticky="w")
 bg_option_var.trace_add("write", _bg_change); _bg_change()
 
-f6g = ttk.LabelFrame(main, text="5. Upload NMS / Google GCS", padding=10)
-f6g.grid(row=4, column=1, sticky="ew", pady=6, padx=(12,0))
+f6g = ttk.LabelFrame(right_col, text="5. Upload NMS / Google GCS", padding=10)
+f6g.grid(row=99, column=0, sticky="ew", pady=6)
 use_gcs_chk = ttk.Checkbutton(f6g, text="Bật upload cloud sau khi resize", variable=use_gcs_var, command=lambda:(toggle_gcs(), mark_dirty()))
 use_gcs_chk.grid(row=0,column=0,sticky="w")
 gcs_body = ttk.Frame(f6g, padding=(0,6,0,0)); gcs_body.grid(row=1,column=0,sticky="ew")
@@ -2650,9 +2728,10 @@ def toggle_gcs():
     else: 
         gcs_body.grid_remove()
 toggle_gcs()
+f6g.grid_remove()
 
-f6 = ttk.LabelFrame(main, text="4. App va dich drive local", padding=10)
-f6.grid(row=4,column=0,sticky="ew",pady=6)
+f6 = ttk.LabelFrame(left_col, text="4. App va dich drive local", padding=10)
+f6.grid(row=1, column=0, sticky="nsew", pady=6)
 f6.columnconfigure(0, weight=1)
 
 # Tag chips frame (hiển thị app đã chọn)
@@ -2665,24 +2744,25 @@ def _refresh_tag_chips():
         chip = tk.Frame(tag_chips_frame, bg="#d0e8ff", bd=1, relief="solid")
         chip.pack(side="left", padx=2, pady=2)
         tk.Label(chip, text=tag, bg="#d0e8ff", font=("Segoe UI", 8)).pack(side="left", padx=(4,0))
-        tk.Button(chip, text="✕", font=("Segoe UI", 7), bg="#d0e8ff", bd=0, fg="red",
+        tk.Button(chip, text="x", font=("Segoe UI", 7), bg="#d0e8ff", bd=0, fg="red",
                   command=lambda t=tag: (_selected_app_set.discard(t), _refresh_app_list(), _refresh_tag_chips(), update_summary(), mark_dirty())
                   ).pack(side="left", padx=(2,2))
 
 # Search
-search_row = ttk.Frame(f6); search_row.grid(row=1, column=0, sticky="ew", pady=(0,4))
+search_row = ttk.Frame(f6); search_row.grid(row=1, column=0, sticky="ew", pady=(4,8))
+search_row.columnconfigure(1, weight=1)
 app_search_var = tk.StringVar()
-ttk.Label(search_row, text="🔍").pack(side="left")
-ttk.Entry(search_row, textvariable=app_search_var).pack(side="left", fill="x", expand=True, padx=4)
-ttk.Button(search_row, text="Chọn hết", command=lambda: _select_all_visible()).pack(side="left", padx=2)
-ttk.Button(search_row, text="Bỏ hết", command=lambda: _deselect_all()).pack(side="left", padx=2)
-ttk.Button(search_row, text="Quản lý…", command=lambda: open_custom_links_manager()).pack(side="left", padx=2)
+ttk.Label(search_row, text="Tìm app:").grid(row=0, column=0, sticky="w")
+ttk.Entry(search_row, textvariable=app_search_var).grid(row=0, column=1, sticky="ew", padx=4)
+ttk.Button(search_row, text="Chọn hết", command=lambda: _select_all_visible()).grid(row=0, column=2, padx=2)
+ttk.Button(search_row, text="Bỏ hết", command=lambda: _deselect_all()).grid(row=0, column=3, padx=2)
+ttk.Button(search_row, text="Quản lý...", command=lambda: open_custom_links_manager()).grid(row=0, column=4, padx=(2,0))
 
 # App checkbox list
 app_list_frame = ttk.Frame(f6)
 app_list_frame.grid(row=2, column=0, sticky="nsew")
 f6.rowconfigure(2, weight=1)
-app_canvas = tk.Canvas(app_list_frame, height=92, borderwidth=0, highlightthickness=0, bg="#ffffff")
+app_canvas = tk.Canvas(app_list_frame, height=220, borderwidth=0, highlightthickness=0, bg="#ffffff")
 app_scrollbar = ttk.Scrollbar(app_list_frame, orient="vertical", command=app_canvas.yview)
 app_canvas.configure(yscrollcommand=app_scrollbar.set)
 app_canvas.pack(side="left", fill="both", expand=True)
@@ -2758,9 +2838,8 @@ move_custom_link_combobox = ttk.Combobox(state="readonly", values=sorted(list(cu
 # Hidden — not packed, just for the manager to update
 
 # RIGHT COLUMN
-f7 = ttk.LabelFrame(main, text="Kết quả output và links upload", padding=12)
-f7.grid(row=1, column=1, sticky="nsew", pady=(0,6), padx=(12,0), rowspan=3)
-main.rowconfigure(1, weight=1)
+f7 = ttk.LabelFrame(right_col, text="Kết quả output và links upload", padding=12)
+f7.grid(row=0, column=0, sticky="nsew", pady=(0,6))
 f7.rowconfigure(0, weight=1); f7.columnconfigure(0, weight=1)
 results_canvas = tk.Canvas(f7, borderwidth=0, highlightthickness=0, bg="#ffffff")
 results_scrollbar = ttk.Scrollbar(f7, orient="vertical", command=results_canvas.yview)
@@ -2770,13 +2849,13 @@ results_canvas_frame = ttk.Frame(results_canvas)
 results_canvas.create_window((0, 0), window=results_canvas_frame, anchor="nw")
 def on_frame_configure(event): results_canvas.configure(scrollregion=results_canvas.bbox("all"))
 results_canvas_frame.bind("<Configure>", on_frame_configure); results_canvas_frame.columnconfigure(0, weight=1)
-results_empty = ttk.Label(results_canvas_frame, text="Links NMS và Google sẽ hiển thị tại đây sau khi chạy.",
-                          foreground="#626b7a", padding=(4, 8))
+results_empty = ttk.Label(results_canvas_frame, text="Kết quả output và đường dẫn drive local sẽ hiển thị tại đây sau khi chạy.",
+                          foreground="#626b7a", padding=(4, 8), wraplength=420, justify="left")
 results_empty.grid(row=0, column=0, sticky="w")
 link_widgets.append(results_empty)
 
-bottom = ttk.LabelFrame(main, text="Trạng thái chạy", padding=12)
-bottom.grid(row=5,column=1,sticky="sew", padx=(12,0), pady=(2,0))
+bottom = ttk.LabelFrame(right_col, text="Trạng thái chạy", padding=12)
+bottom.grid(row=1,column=0,sticky="ew", pady=(0,0))
 progress_row = ttk.Frame(bottom); progress_row.pack(fill="x")
 progress_status_label = ttk.Label(progress_row, text="Sẵn sàng nhận dữ liệu", anchor="w")
 progress_status_label.pack(side="left")
@@ -2785,14 +2864,16 @@ upload_count_label.pack(side="left", padx=(6,0))
 progress_bar = ttk.Progressbar(bottom, mode="indeterminate", style="Status.Horizontal.TProgressbar")
 progress_bar.pack(fill="x", pady=(8, 10))
 ctrl = ttk.Frame(bottom); ctrl.pack(fill="x")
-for c in range(5): ctrl.columnconfigure(c, weight=1)
+for col, weight in enumerate((1, 0, 1, 2, 1)):
+    ctrl.columnconfigure(col, weight=weight)
 copy_all_unc_btn = ttk.Button(ctrl, text="Copy Drive"); copy_all_unc_btn.grid(row=0, column=0, sticky="ew", padx=2)
 copy_all_gcs_btn = ttk.Button(ctrl, text="Copy GCS"); copy_all_gcs_btn.grid(row=0, column=1, sticky="ew", padx=2)
+copy_all_gcs_btn.grid_remove()
 copy_all_unc_btn.config(command=lambda: copy_to_clipboard("\n".join(internal_unc_links)) if internal_unc_links else messagebox.showinfo("Drive local", "Chưa có đường dẫn drive local để copy."))
 copy_all_gcs_btn.config(command=lambda: copy_to_clipboard("\n".join(cloud_console_links)) if cloud_console_links else messagebox.showinfo("GCS", "Chua co link GCS de copy."))
 save_btn = ttk.Button(ctrl, text="Lưu cài đặt", command=lambda: save_all_settings())
 save_btn.grid(row=0, column=2, sticky="ew", padx=2)
-process_btn = ttk.Button(ctrl, text="RESIZE & UPLOAD", style="Primary.TButton",
+process_btn = ttk.Button(ctrl, text="RESIZE", style="Primary.TButton",
                          command=lambda: threading.Thread(target=_main_workflow_worker, daemon=True).start())
 process_btn.grid(row=0, column=3, sticky="ew", padx=2)
 cancel_btn = ttk.Button(ctrl, text="Hủy", style="Danger.TButton", state="disabled",
@@ -2955,9 +3036,14 @@ root.bind("<F2>",        lambda e: open_custom_links_manager())
 
 for v in [output_var, mode_var, bg_option_var, color_value, blur_value, move_custom_link_var,
           user_email_var, gcs_creds_global_var, gcs_google_parent_var, drive_download_root_var,
-          drive_oauth_client_var]:
+          drive_oauth_client_var, output_naming_mode_var, w2w_flow_name_var]:
     v.trace_add("write", mark_dirty)
 drive_oauth_client_var.trace_add("write", lambda *_: refresh_drive_auth_status_text())
+
+def _toggle_output_naming_ui(*_):
+    return
+
+_toggle_output_naming_ui()
 
 # Riêng Bucket Active cũng cần mark dirty nhưng đã xử lý ở on_bucket_change
 
@@ -2973,7 +3059,7 @@ def save_all_settings(*_):
     config["move_destination"]=move_custom_link_var.get()
     config["selected_apps"]=list(_selected_app_set)
     config["user_email"]=user_email_var.get().strip()
-    config["use_gcs"]=use_gcs_var.get()
+    config["use_gcs"]=False
     config["use_meta"]=use_meta_var.get()
     config["use_google"]=use_google_var.get()
     config["gcs_credentials_global"]=gcs_creds_global_var.get().strip()
@@ -2981,6 +3067,8 @@ def save_all_settings(*_):
     config["drive_download_root"]=drive_download_root_var.get().strip()
     config["drive_auto_rename"]=drive_auto_rename_var.get()
     config["drive_oauth_client_file"]=drive_oauth_client_var.get().strip()
+    config["output_naming_mode"]=output_naming_mode_var.get().strip().upper() or "OS"
+    config["w2w_flow_name"]=w2w_flow_name_var.get().strip()
     for retired_key in ("asana_pat", "last_asana_task_id", "asana_project_url",
                         "last_asana_task_name", "asana_field_gid", "asana_option_gid",
                         "use_asana", "asana_pat_main"):

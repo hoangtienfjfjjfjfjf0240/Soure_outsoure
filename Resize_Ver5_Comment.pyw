@@ -421,6 +421,25 @@ def validate_output_naming_metadata(metadata):
 def drive_oauth_token_file():
     return os.path.join(app_cache_dir(), "drive_oauth_token.json")
 
+def clear_drive_oauth_token():
+    token_path = drive_oauth_token_file()
+    try:
+        if os.path.isfile(token_path):
+            os.remove(token_path)
+    except Exception:
+        pass
+
+def is_drive_token_revoked_error(message):
+    text = (message or "").strip().lower()
+    if not text:
+        return False
+    return (
+        "token has been expired or revoked" in text
+        or "invalid_grant" in text
+        or "expired or revoked" in text
+        or "revoked" in text
+    )
+
 def read_drive_oauth_client(oauth_client_path):
     if not oauth_client_path or not os.path.isfile(oauth_client_path):
         raise RuntimeError("Không tìm thấy file oauth_client.json cho Google Drive.")
@@ -481,7 +500,11 @@ def refresh_drive_oauth_token(client_cfg, token_data):
     )
     data = resp.json()
     if resp.status_code >= 400:
-        raise RuntimeError(data.get("error_description") or data.get("error") or resp.text)
+        message = data.get("error_description") or data.get("error") or resp.text
+        if is_drive_token_revoked_error(message):
+            clear_drive_oauth_token()
+            raise RuntimeError("Phiên đăng nhập Google Drive đã hết hạn hoặc bị thu hồi. Hãy bấm 'Đăng nhập Google' lại.")
+        raise RuntimeError(message or "Không làm mới được token Google Drive.")
     merged = dict(token_data or {})
     merged.update(data)
     merged["refresh_token"] = refresh_token
@@ -579,7 +602,15 @@ def make_drive_oauth_session(oauth_client_path, interactive=False):
     if not token_data and interactive:
         token_data = run_drive_oauth_login(oauth_client_path)
     if token_data and not drive_access_token_valid(token_data):
-        token_data = refresh_drive_oauth_token(client_cfg, token_data)
+        try:
+            token_data = refresh_drive_oauth_token(client_cfg, token_data)
+        except Exception as e:
+            message = str(e).strip() or "Google Drive token không hợp lệ."
+            if interactive and is_drive_token_revoked_error(message):
+                clear_drive_oauth_token()
+                token_data = run_drive_oauth_login(oauth_client_path)
+            else:
+                raise RuntimeError(message)
     if not token_data or not token_data.get("access_token"):
         raise RuntimeError("Không lấy được access token Google Drive.")
     session = requests.Session()
@@ -652,13 +683,12 @@ def drive_oauth_login_worker():
             messagebox.showinfo("Google Drive", f"Đăng nhập Google thành công.\n{email or ''}".strip())
         ))
     except Exception as e:
-        root.after(0, lambda: messagebox.showerror("Google Drive", str(e)))
+        message = str(e).strip() or "Không đăng nhập được Google Drive."
+        root.after(0, lambda msg=message: messagebox.showerror("Google Drive", msg))
 
 def drive_oauth_logout():
     try:
-        token_path = drive_oauth_token_file()
-        if os.path.isfile(token_path):
-            os.remove(token_path)
+        clear_drive_oauth_token()
         refresh_drive_auth_status_text()
         drive_import_status_var.set("Đã đăng xuất Google Drive trên máy này.")
     except Exception as e:

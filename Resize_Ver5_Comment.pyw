@@ -564,7 +564,28 @@ def run_drive_oauth_login(oauth_client_path):
         "code_challenge_method": "S256",
     })
 
-    webbrowser.open(auth_url)
+    opened = False
+    if os.name == "nt":
+        try:
+            os.startfile(auth_url)
+            opened = True
+        except Exception:
+            opened = False
+    if not opened:
+        try:
+            opened = bool(webbrowser.open(auth_url, new=1))
+        except Exception:
+            opened = False
+    if not opened:
+        if pyperclip:
+            try:
+                pyperclip.copy(auth_url)
+            except Exception:
+                pass
+        raise RuntimeError(
+            "Tool kh?ng m? ???c tr?nh duy?t ??ng nh?p Google tr?n m?y n?y. "
+            "H?y ??t tr?nh duy?t m?c ??nh r?i th? l?i."
+        )
     deadline = time.time() + 240
     while time.time() < deadline and not server.auth_code and not server.auth_error:
         server.handle_request()
@@ -676,6 +697,8 @@ def drive_oauth_login_worker():
         oauth_path = drive_oauth_client_var.get().strip()
         if not oauth_path:
             raise RuntimeError("Hãy chọn file oauth_client.json trước khi đăng nhập.")
+        clear_drive_oauth_token()
+        drive_import_status_var.set("?ang m? tr?nh duy?t ?? ??ng nh?p Google...")
         _session, email = make_drive_oauth_session(oauth_path, interactive=True)
         root.after(0, lambda: (
             refresh_drive_auth_status_text(),

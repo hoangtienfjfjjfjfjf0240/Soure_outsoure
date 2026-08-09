@@ -5,7 +5,7 @@ import { Presentation, PresentationFile } from '@oai/artifact-tool';
 const ROOT = 'D:/QUet/tool_resize/slide_guide';
 const ASSETS = path.join(ROOT, 'assets');
 const OUTPUT = path.join(ROOT, 'output');
-const FINAL_PPTX = 'C:/Users/Admin/Downloads/Huong_dan_AutoResizeTool_v19_20260809.pptx';
+const FINAL_PPTX = 'C:/Users/Admin/Downloads/Huong_dan_AutoResizeTool_v20_20260810.pptx';
 
 const C = {
   bg: '#F7F9FC', white: '#FFFFFF', ink: '#0F172A', text: '#334155',
@@ -81,7 +81,7 @@ function addTop(slide, titleValue, section, page) {
 
 function addFooter(slide, page) {
   line(slide, M, 681, W - M * 2, 1, C.border, 1);
-  text(slide, 'Auto Resize Tool v19 • Video Drive + Folder ảnh local • 09/08/2026', M, 688, 680, 18, { size: 11, color: C.faint });
+  text(slide, 'Auto Resize Tool v20 • Video và ảnh chạy riêng • 10/08/2026', M, 688, 680, 18, { size: 11, color: C.faint });
   text(slide, `${page}/10`, W - 110, 688, 52, 18, { size: 11, color: C.faint, align: 'right' });
 }
 
@@ -127,15 +127,15 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
   slide.background.fill = C.white;
   rect(slide, 0, 0, 16, H, C.blue, 'none', null);
   text(slide, 'TÀI LIỆU HƯỚNG DẪN NỘI BỘ', 64, 56, 520, 24, { size: 15, bold: true, color: C.blue });
-  text(slide, 'Hướng dẫn\nAuto Resize Tool v19', 64, 132, 525, 150, { size: 54, bold: true, color: C.ink, lineSpacing: 0.92, name: 'cover-title' });
-  text(slide, 'Video lấy từ Google Drive; ảnh lấy từ folder local và chép nguyên folder vào đúng app.', 64, 306, 505, 86, { size: 23, color: C.muted, lineSpacing: 1.15 });
+  text(slide, 'Hướng dẫn\nAuto Resize Tool v20', 64, 132, 525, 150, { size: 54, bold: true, color: C.ink, lineSpacing: 0.92, name: 'cover-title' });
+  text(slide, 'Video tải và resize riêng; ảnh upload trực tiếp từ folder local bằng nút độc lập.', 64, 306, 505, 86, { size: 23, color: C.muted, lineSpacing: 1.15 });
   smallTag(slide, 'VIDEO 4 SIZE', 64, 426, 144, C.blueSoft, C.blue2);
   smallTag(slide, 'IMAGE VÀO INPUT', 220, 426, 178, C.greenSoft, C.green);
   smallTag(slide, 'OS • W2W • W2WOS', 410, 426, 172, C.slateSoft, C.text);
   rect(slide, 640, 80, 574, 370, C.white, C.border, 'rounded-lg');
   slide.images.add({
-    blob: await imageBytes(path.join(ASSETS, 'app-main-v19-crop.png')),
-    contentType: 'image/png', alt: 'Giao diện chính Auto Resize Tool v19', fit: 'contain',
+    blob: await imageBytes(path.join(ASSETS, 'app-main-v20-crop.png')),
+    contentType: 'image/png', alt: 'Giao diện chính Auto Resize Tool v20', fit: 'contain',
     position: { left: 648, top: 88, width: 558, height: 354 },
   });
   rect(slide, 0, 520, W, 200, C.blueSoft, 'none', null);
@@ -146,13 +146,13 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
   text(slide, 'Chép đúng app', 686, 574, 220, 36, { size: 25, bold: true, color: C.ink });
   arrow(slide, 914, 568, 52, C.blue);
   text(slide, 'Kiểm tra kết quả', 978, 574, 244, 36, { size: 25, bold: true, color: C.ink });
-  text(slide, 'Bản đóng gói: AutoResizeTool_VideoDrive_ImageFolder_v19_20260809', 64, 648, 760, 22, { size: 14, color: C.muted });
+  text(slide, 'Bản đóng gói: AutoResizeTool_Video_ImageUpload_v20_20260810', 64, 648, 760, 22, { size: 14, color: C.muted });
 }
 
 // 2. Overall flow
 {
   const slide = presentation.slides.add();
-  addTop(slide, 'Một lần chạy xử lý cả video và ảnh', 'Luồng tổng thể', 2);
+  addTop(slide, 'Video và ảnh được xử lý bằng hai luồng riêng', 'Luồng tổng thể', 2);
   const nodes = [
     { x: 58, title: 'Link video', body: 'Folder / file Google Drive', n: 1 },
     { x: 290, title: 'Folder ảnh', body: 'Folder local trên máy', n: 2 },
@@ -196,7 +196,7 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
   dotBullet(slide, 'Cho phép truy cập Drive', 'Sau khi thành công, dòng trạng thái chuyển sang “Đã đăng nhập Google”.', 62, 372, 500, C.green, 52);
   rect(slide, 612, 132, 610, 390, C.white, C.border, 'rounded-lg');
   slide.images.add({
-    blob: await imageBytes(path.join(ASSETS, 'app-main-v19-crop.png')),
+    blob: await imageBytes(path.join(ASSETS, 'app-main-v20-crop.png')),
     contentType: 'image/png', alt: 'Vị trí nút đăng nhập Google', fit: 'contain',
     position: { left: 620, top: 140, width: 594, height: 374 },
   });
@@ -354,24 +354,19 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
 // 8. Click-by-click
 {
   const slide = presentation.slides.add();
-  addTop(slide, 'Chạy bằng nút “Tải video / chép ảnh”', 'Bước 5 • Thao tác', 8);
+  addTop(slide, 'Video và ảnh dùng hai nút chạy độc lập', 'Bước 5 • Thao tác', 8);
   rect(slide, 54, 120, 830, 532, C.white, C.border, 'rounded-lg');
   slide.images.add({
-    blob: await imageBytes(path.join(ASSETS, 'app-main-v19-crop.png')),
+    blob: await imageBytes(path.join(ASSETS, 'app-main-v20-crop.png')),
     contentType: 'image/png', alt: 'Toàn bộ giao diện và các vùng thao tác', fit: 'contain',
     position: { left: 62, top: 128, width: 814, height: 516 },
   });
-  rect(slide, 88, 226, 470, 30, 'none', C.blue, 'rounded-md');
-  rect(slide, 88, 326, 470, 28, 'none', C.green, 'rounded-md');
-  rect(slide, 76, 444, 450, 74, 'none', C.green, 'rounded-md');
-  rect(slide, 76, 548, 430, 30, 'none', C.amber, 'rounded-md');
-  rect(slide, 284, 355, 264, 28, 'none', C.blue, 'rounded-md');
   const steps = [
-    ['1', 'Dán link video Drive', 'Bỏ trống nếu lần chạy chỉ có ảnh.'],
-    ['2', 'Chọn folder ảnh local', 'Bỏ trống nếu lần chạy chỉ có video.'],
-    ['3', 'Đăng nhập Google', 'Chỉ cần khi tải video và token chưa hợp lệ.'],
-    ['4', 'Chọn app và kiểu tên', 'Xác nhận đích Video / Image của app.'],
-    ['5', 'Bấm nút chạy màu xanh', 'Tool tự tải video, resize và chép folder ảnh.'],
+    ['1', 'Chọn app đích', 'Dùng chung cho cả Video và Image.'],
+    ['2', 'Video: dán link Drive', 'Đăng nhập Google nếu token chưa hợp lệ.'],
+    ['3', 'Video: bấm nút xanh dương', 'Tải và resize video theo 4 kích thước.'],
+    ['4', 'Ảnh: chọn folder local', 'Không cần link Drive, OAuth hoặc Output.'],
+    ['5', 'Ảnh: bấm UPLOAD ẢNH', 'Chép nguyên folder vào Image\\Input.'],
   ];
   let sy = 128;
   for (const [n, titleValue, body] of steps) {
@@ -401,7 +396,7 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
     {
       x: 58, y: 382, w: 560, h: 212, color: C.amber, fill: C.amberSoft,
       error: 'Không chạy được ffprobe / DLL load failed',
-      fix: 'Dùng nguyên folder v19 đã giải nén. Không lấy riêng file EXE; thư mục _internal phải nằm cạnh EXE.',
+      fix: 'Dùng nguyên folder v20 đã giải nén. Không lấy riêng file EXE; thư mục _internal phải nằm cạnh EXE.',
     },
     {
       x: 662, y: 382, w: 560, h: 212, color: C.green, fill: C.greenSoft,

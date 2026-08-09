@@ -12,13 +12,15 @@ Source của tool resize video dùng Tkinter và PyInstaller.
 - `autoresize_tool/storage.py`: đọc và lưu JSON an toàn.
 - `AutoResizeTool.spec`: cấu hình build PyInstaller one-folder.
 - `custom_links.json`: danh sách ứng dụng và đích Drive local.
-- `docs/slide_guide/guide.mjs`: source chỉnh sửa slide hướng dẫn sử dụng v19.
-- `docs/slide_guide/Huong_dan_AutoResizeTool_v19_20260809.pptx`: slide đã xuất.
+- `docs/slide_guide/guide.mjs`: source chỉnh sửa slide hướng dẫn sử dụng v20.
+- `docs/slide_guide/Huong_dan_AutoResizeTool_v20_20260810.pptx`: slide đã xuất.
 
 Mỗi ứng dụng có hai đích riêng: `video_folder` cho video đã resize và
-`image_folder` trỏ tới `Creative Ads/Image/Input`. Video lấy từ Google Drive;
-ảnh lấy từ folder local trên máy. Tool chép cả folder ảnh vào `Image/Input`, giữ
-nguyên tên và thư mục con, không resize và không áp dụng điều kiện tối thiểu 5 file.
+`image_folder` trỏ tới `Creative Ads/Image/Input`. Hai workflow chạy độc lập:
+video dùng nút `Tải và resize video`; ảnh dùng nút `UPLOAD ẢNH` trong khối riêng.
+Upload ảnh không cần link Drive, OAuth hoặc Output. Tool chép cả folder ảnh vào
+`Image/Input`, giữ nguyên tên và thư mục con, không resize và không áp dụng điều
+kiện tối thiểu 5 file.
 
 Ví dụ folder nguồn `D:\241220_SK_apero` được chép thành
 `Creative Ads\Image\Input\241220_SK_apero`.
@@ -43,4 +45,4 @@ python -m PyInstaller --noconfirm --clean AutoResizeTool.spec
 
 Thư mục app sau build phải có `AutoResizeTool.exe`, `_internal`, `config.json`,
 `custom_links.json`, `oauth_client.json` và `drive_downloads`. Bản đóng gói hiện
-tại là `AutoResizeTool_VideoDrive_ImageFolder_v19_20260809`.
+tại là `AutoResizeTool_Video_ImageUpload_v20_20260810`.

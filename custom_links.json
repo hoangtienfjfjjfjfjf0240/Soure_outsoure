@@ -1,140 +1,458 @@
 {
-    "Clean_IOS": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - Clean iOS\\Video",
-        "asana_pat": "",
-        "gcs_bucket": "",
-        "gcs_credentials": ""
-    },
-    "Android_iNotebook": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android_NoteShell\\Video",
-        "pinned": false
-    },
-    "iDrama": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - Drama",
-        "pinned": false
-    },
-    "iOS_Remote_Roku_2": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - Remote Roku",
-        "pinned": false
-    },
-    "Health_Yoga_Master_iOS": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\IOS- Health_Yoga\\Video",
-        "pinned": false
-    },
-    "iHealth": {
-        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Health_Yoga_Master_iOS\\Creative Ads\\Video",
-        "pinned": false
-    },
-    "iOS_Facescan": {
-        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\ios_face_scanner\\Creative Ads\\Video",
-        "pinned": false
-    },
-    "Facescan": {
-        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\ios_face_scanner\\Creative Ads\\Video",
-        "pinned": false
-    },
-    "StressWatch": {
-        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\IOS_Stress watch\\Creative Ads\\Video",
-        "pinned": false
-    },
-    "Android_Chat_AI_IAP": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - AI Chat IAP\\Video",
-        "pinned": false
-    },
-    "iOS_QRCode": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - QRCode\\Video",
-        "pinned": false
-    },
-    "iOS - iKcal": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - iKcal\\Video",
-        "pinned": false
-    },
-    "Android_Chat_AI_IAA_2": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android_LumosAI\\Video",
-        "pinned": false
-    },
-    "ai_Chat": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - AI Chat\\Video",
+    "ADR_GLP_1": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\ADR_GLP_1\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\ADR_GLP_1\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\ADR_GLP_1\\Creative Ads\\Image",
         "pinned": false
     },
     "ai_Chat_IOS": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - Chat AI\\Video",
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\ai_Chat_IOS\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\ai_Chat_IOS\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\ai_Chat_IOS\\Creative Ads\\Image",
         "pinned": false
     },
-    "iOS_SleepTracker": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - Snoozy Better Sleep\\Video",
+    "AND_SecondPhone": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\AND_SecondPhone\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\AND_SecondPhone\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\AND_SecondPhone\\Creative Ads\\Image",
         "pinned": false
     },
-    "iOS_iNotebook": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\IOS-INOTEBook\\Video",
+    "Andoid_File_Recovery": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Andoid_File_Recovery\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Andoid_File_Recovery\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Andoid_File_Recovery\\Creative Ads\\Image",
         "pinned": false
     },
-    "iOS_Translate": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - Translate\\Video",
+    "Android_AI Chat_IAP": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI Chat_IAP\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI Chat_IAP\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI Chat_IAP\\Creative Ads\\Image",
         "pinned": false
     },
-    "Cast_cgt": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - CGT\\Video",
+    "Android_AI_Chat": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI_Chat\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI_Chat\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI_Chat\\Creative Ads\\Image",
         "pinned": false
     },
-    "PDF_Reader_PDF_Editor": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - PDF3\\Video",
+    "Android_AI_Home": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI_Home\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI_Home\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI_Home\\Creative Ads\\Image",
         "pinned": false
     },
-    "iOS_Heart_Rate": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\iOS - HeartRate\\Video",
+    "Android_AI_Learn": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI_Learn\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI_Learn\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI_Learn\\Creative Ads\\Image",
         "pinned": false
     },
-    "Android_Translate_3": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android_Translate_3\\Video",
+    "Android_AI_Photo": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI_Photo\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI_Photo\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI_Photo\\Creative Ads\\Image",
         "pinned": false
     },
-    "Begamob_Document": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - Doc 1\\Video",
+    "Android_AI_Video": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI_Video\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI_Video\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_AI_Video\\Creative Ads\\Image",
         "pinned": false
     },
-    "Android_PDF_2": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - PDF2\\Video",
+    "Android_Authenticator": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Authenticator\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Authenticator\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Authenticator\\Creative Ads\\Image",
         "pinned": false
     },
-    "Word_Office": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - WO\\Video",
+    "Android_Calorie": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Calorie\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Calorie\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Calorie\\Creative Ads\\Image",
         "pinned": false
     },
-    "DramaOn_Android": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android_DramaShort\\Video",
+    "Android_CGT": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_CGT\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_CGT\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_CGT\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Android_Clean_2": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Clean_2\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Clean_2\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Clean_2\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Android_Document_Hybrid_2": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Document_Hybrid_2\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Document_Hybrid_2\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Document_Hybrid_2\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Android_FaceScan": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_FaceScan\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_FaceScan\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_FaceScan\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Android_Glucera_Blood_Sugar": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Glucera_Blood_Sugar\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Glucera_Blood_Sugar\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Glucera_Blood_Sugar\\Creative Ads\\Image",
         "pinned": false
     },
     "Android_Heart_Rate": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android_Heart RAte\\Video",
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Heart_Rate\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Heart_Rate\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Heart_Rate\\Creative Ads\\Image",
         "pinned": false
     },
-    "File_Recovery_Android": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Andoid_File_Recovery\\Video",
+    "Android_IPTV": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_IPTV\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_IPTV\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_IPTV\\Creative Ads\\Image",
         "pinned": false
     },
-    "Remote_Roku": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - Remote Universal\\Video",
+    "Android_LumosAI": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_LumosAI\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_LumosAI\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_LumosAI\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Android_NoteShell": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_NoteShell\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_NoteShell\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_NoteShell\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Android_PDF3": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_PDF3\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_PDF3\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_PDF3\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Android_Printer": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Printer\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Printer\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Printer\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Android_Remote Roku_Org": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Remote Roku_Org\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Remote Roku_Org\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Remote Roku_Org\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Android_Remote Universal": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Remote Universal\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Remote Universal\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Remote Universal\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Android_Translate_2": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Translate_2\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Translate_2\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Translate_2\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Android_Translate_3": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Translate_3\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Translate_3\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_Translate_3\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Android_WO": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_WO\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_WO\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Android_WO\\Creative Ads\\Image",
         "pinned": false
     },
     "cast_glitter": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - Glitter\\Video",
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\cast_glitter\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\cast_glitter\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\cast_glitter\\Creative Ads\\Image",
         "pinned": false
     },
-    "Remote_Roku_Org": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - Remote Roku Org\\Video",
+    "Cast_Remote_TV": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Cast_Remote_TV\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Cast_Remote_TV\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Cast_Remote_TV\\Creative Ads\\Image",
         "pinned": false
     },
-    "Android_Translate_All_2": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android - Translate 2\\Video",
+    "Clean_Android": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Clean_Android\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Clean_Android\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Clean_Android\\Creative Ads\\Image",
         "pinned": false
     },
-    "AI_Home": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\Android\\Android_AI_Home",
+    "DramaOn": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\DramaOn\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\DramaOn\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\DramaOn\\Creative Ads\\Image",
         "pinned": false
     },
-    "AI_Home_ios": {
-        "folder": "\\\\192.168.10.100\\iKame\\iKame Applications\\Marketing - App\\Media - App\\Ads Asset\\iOS\\IOS-AI-Home",
+    "DramaOn_iOS": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\DramaOn_iOS\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\DramaOn_iOS\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\DramaOn_iOS\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Health_Yoga_Master_iOS": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Health_Yoga_Master_iOS\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Health_Yoga_Master_iOS\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Health_Yoga_Master_iOS\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "IOS_AI_Home": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\IOS_AI_Home\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\IOS_AI_Home\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\IOS_AI_Home\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_AI_Learn": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_AI_Learn\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_AI_Learn\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_AI_Learn\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_AI_Photo": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_AI_Photo\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_AI_Photo\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_AI_Photo\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_AI_Video": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_AI_Video\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_AI_Video\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_AI_Video\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_Authenticator": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Authenticator\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Authenticator\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Authenticator\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "IOS_Authenticator_2FA": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\IOS_Authenticator_2FA\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\IOS_Authenticator_2FA\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\IOS_Authenticator_2FA\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_Car_Widget": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Car_Widget\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Car_Widget\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Car_Widget\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_Cast_for_Chromecast": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Cast_for_Chromecast\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Cast_for_Chromecast\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Cast_for_Chromecast\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_Clean_iOS": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Clean_iOS\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Clean_iOS\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Clean_iOS\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_Drama": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Drama\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Drama\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Drama\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "ios_face_scanner": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\ios_face_scanner\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\ios_face_scanner\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\ios_face_scanner\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "IOS_Glucera_Blood_Sugar": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\IOS_Glucera_Blood_Sugar\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\IOS_Glucera_Blood_Sugar\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\IOS_Glucera_Blood_Sugar\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_HeartRate": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_HeartRate\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_HeartRate\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_HeartRate\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_iKcal": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_iKcal\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_iKcal\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_iKcal\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "IOS_INOTE_Book": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\IOS_INOTE_Book\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\IOS_INOTE_Book\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\IOS_INOTE_Book\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_Printer": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Printer\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Printer\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Printer\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_QRCode": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_QRCode\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_QRCode\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_QRCode\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_Remote_Roku": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Remote_Roku\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Remote_Roku\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Remote_Roku\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_Screen_Mirror": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Screen_Mirror\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Screen_Mirror\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Screen_Mirror\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_SecondPhone": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_SecondPhone\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_SecondPhone\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_SecondPhone\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_Snoozy Better_Sleep": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Snoozy Better_Sleep\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Snoozy Better_Sleep\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Snoozy Better_Sleep\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "IOS_Stress watch": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\IOS_Stress watch\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\IOS_Stress watch\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\IOS_Stress watch\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_SubSeek": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_SubSeek\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_SubSeek\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_SubSeek\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_TCG_Card_Identifier": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_TCG_Card_Identifier\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_TCG_Card_Identifier\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_TCG_Card_Identifier\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "iOS_Translate": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Translate\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Translate\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\iOS_Translate\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "MiraCast": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\MiraCast\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\MiraCast\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\MiraCast\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Remote_Org_2": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Remote_Org_2\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Remote_Org_2\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Remote_Org_2\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Stress_Watch": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Stress_Watch\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Stress_Watch\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Stress_Watch\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "W2W_AI_Photo": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\W2W_AI_Photo\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\W2W_AI_Photo\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\W2W_AI_Photo\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Web_AI_DeepSearch": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_AI_DeepSearch\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_AI_DeepSearch\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_AI_DeepSearch\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Web_AI_Learn": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_AI_Learn\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_AI_Learn\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_AI_Learn\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Web_AI_Video": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_AI_Video\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_AI_Video\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_AI_Video\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Web_Authenticator": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_Authenticator\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_Authenticator\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_Authenticator\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Web_Clean": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_Clean\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_Clean\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_Clean\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Web_Remote_iOS": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_Remote_iOS\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_Remote_iOS\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_Remote_iOS\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Web_Sub_Manager": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_Sub_Manager\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_Sub_Manager\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Web_Sub_Manager\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "XTeam_Android_NOAA": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\XTeam_Android_NOAA\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\XTeam_Android_NOAA\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\XTeam_Android_NOAA\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "Xteam_iOS_NOAA": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Xteam_iOS_NOAA\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Xteam_iOS_NOAA\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\Xteam_iOS_NOAA\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "XTeam_iOS_Novels2": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\XTeam_iOS_Novels2\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\XTeam_iOS_Novels2\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\XTeam_iOS_Novels2\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "XTeam_Web_NOAA": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\XTeam_Web_NOAA\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\XTeam_Web_NOAA\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\XTeam_Web_NOAA\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "XTeam_Web_XTeam_MCP": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\XTeam_Web_XTeam_MCP\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\XTeam_Web_XTeam_MCP\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\XTeam_Web_XTeam_MCP\\Creative Ads\\Image",
+        "pinned": false
+    },
+    "XTeam_WebApp_Novels": {
+        "folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\XTeam_WebApp_Novels\\Creative Ads\\Video",
+        "video_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\XTeam_WebApp_Novels\\Creative Ads\\Video",
+        "image_folder": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT\\XTeam_WebApp_Novels\\Creative Ads\\Image",
         "pinned": false
     }
 }

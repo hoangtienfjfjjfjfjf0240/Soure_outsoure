@@ -3,6 +3,7 @@ build/
 dist/
 build_pyinstaller/
 outputs/
+docs/slide_guide/output/
 drive_downloads/
 release/
 tcl_test/
@@ -12,6 +13,8 @@ _test_drive_asset/
 *.log
 *.spec.bak
 config222.json
+oauth_client.json
+drive_oauth_token.json
 *.zip
 *.exe
 !bin/

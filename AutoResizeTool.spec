@@ -1,15 +1,22 @@
 # -*- mode: python ; coding: utf-8 -*-
 import os
-from PyInstaller.utils.hooks import collect_submodules
+import sys
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('C:\\Users\\Admin\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\Lib\\tkinter', 'tkinter'), ('D:\\QUet\\tool_resize\\tcl_test\\tcl8.6', '_tcl_data'), ('D:\\QUet\\tool_resize\\tcl_test\\tk8.6', '_tk_data')]
-binaries = [('C:\\Users\\Admin\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\DLLs\\_tkinter.pyd', '.'), ('C:\\Users\\Admin\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\DLLs\\tcl86t.dll', '.'), ('C:\\Users\\Admin\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\DLLs\\tk86t.dll', '.')]
-hiddenimports = ['_tkinter', 'tkinter', 'tkinter.ttk', 'tkinter.filedialog', 'tkinter.messagebox', 'tkinter.colorchooser', 'google.cloud.storage', 'google.oauth2.service_account']
-hiddenimports += collect_submodules('google')
-hiddenimports += collect_submodules('google.cloud')
-hiddenimports += collect_submodules('google.oauth2')
-hiddenimports += collect_submodules('google.auth')
+PYTHON_HOME = sys.base_prefix
+PYTHON_DLLS = os.path.join(PYTHON_HOME, 'DLLs')
+
+datas = [
+    (os.path.join(PYTHON_HOME, 'Lib', 'tkinter'), 'tkinter'),
+    (os.path.join(PYTHON_HOME, 'tcl', 'tcl8.6'), '_tcl_data'),
+    (os.path.join(PYTHON_HOME, 'tcl', 'tk8.6'), '_tk_data'),
+]
+binaries = [
+    (os.path.join(PYTHON_DLLS, '_tkinter.pyd'), '.'),
+    (os.path.join(PYTHON_DLLS, 'tcl86t.dll'), '.'),
+    (os.path.join(PYTHON_DLLS, 'tk86t.dll'), '.'),
+]
+hiddenimports = ['_tkinter', 'tkinter', 'tkinter.ttk', 'tkinter.filedialog', 'tkinter.messagebox', 'tkinter.colorchooser']
 tmp_ret = collect_all('tkinterdnd2')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 

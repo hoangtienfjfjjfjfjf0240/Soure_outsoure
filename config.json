@@ -13,6 +13,7 @@
     "drive_download_root": "drive_downloads",
     "drive_auto_rename": false,
     "drive_oauth_client_file": "oauth_client.json",
+    "local_image_input_folder": "",
     "output_naming_mode": "OS",
     "w2w_flow_name": ""
 }

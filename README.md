@@ -6,18 +6,22 @@ Source của tool resize video dùng Tkinter và PyInstaller.
 
 - `Resize_Ver5_Comment.pyw`: giao diện và điều phối workflow.
 - `autoresize_tool/naming.py`: phân tích và đặt tên asset OS/W2W/W2W Outsource.
-- `autoresize_tool/media.py`: nhận diện và chép ảnh giữ nguyên tên vào `Image/Input`.
+- `autoresize_tool/media.py`: nhận folder ảnh local và chép nguyên cấu trúc vào `Image/Input`.
 - `autoresize_tool/theme_rules.py`: quy tắc chỉ chép theme có đủ 5 video.
 - `autoresize_tool/oauth.py`: đăng nhập Google Drive bằng OAuth.
 - `autoresize_tool/storage.py`: đọc và lưu JSON an toàn.
 - `AutoResizeTool.spec`: cấu hình build PyInstaller one-folder.
 - `custom_links.json`: danh sách ứng dụng và đích Drive local.
-- `docs/slide_guide/guide.mjs`: source chỉnh sửa slide hướng dẫn sử dụng v17.
-- `docs/slide_guide/Huong_dan_AutoResizeTool_v18_20260809.pptx`: slide đã xuất.
+- `docs/slide_guide/guide.mjs`: source chỉnh sửa slide hướng dẫn sử dụng v19.
+- `docs/slide_guide/Huong_dan_AutoResizeTool_v19_20260809.pptx`: slide đã xuất.
 
 Mỗi ứng dụng có hai đích riêng: `video_folder` cho video đã resize và
-`image_folder` trỏ thẳng tới `Creative Ads/Image/Input` cho ảnh giữ nguyên. Ảnh
-không tạo folder ngày và không áp dụng điều kiện tối thiểu 5 video.
+`image_folder` trỏ tới `Creative Ads/Image/Input`. Video lấy từ Google Drive;
+ảnh lấy từ folder local trên máy. Tool chép cả folder ảnh vào `Image/Input`, giữ
+nguyên tên và thư mục con, không resize và không áp dụng điều kiện tối thiểu 5 file.
+
+Ví dụ folder nguồn `D:\241220_SK_apero` được chép thành
+`Creative Ads\Image\Input\241220_SK_apero`.
 
 ## OAuth trên nhiều máy
 
@@ -38,4 +42,5 @@ python -m PyInstaller --noconfirm --clean AutoResizeTool.spec
 ```
 
 Thư mục app sau build phải có `AutoResizeTool.exe`, `_internal`, `config.json`,
-`custom_links.json`, `oauth_client.json` và `drive_downloads`.
+`custom_links.json`, `oauth_client.json` và `drive_downloads`. Bản đóng gói hiện
+tại là `AutoResizeTool_VideoDrive_ImageFolder_v19_20260809`.

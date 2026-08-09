@@ -1,12 +1,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Presentation, PresentationFile } from '@oai/artifact-tool';
 
-const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = 'D:/QUet/tool_resize/slide_guide';
 const ASSETS = path.join(ROOT, 'assets');
 const OUTPUT = path.join(ROOT, 'output');
-const FINAL_PPTX = path.join(ROOT, 'Huong_dan_AutoResizeTool_v18_20260809.pptx');
+const FINAL_PPTX = 'C:/Users/Admin/Downloads/Huong_dan_AutoResizeTool_v19_20260809.pptx';
 
 const C = {
   bg: '#F7F9FC', white: '#FFFFFF', ink: '#0F172A', text: '#334155',
@@ -82,7 +81,7 @@ function addTop(slide, titleValue, section, page) {
 
 function addFooter(slide, page) {
   line(slide, M, 681, W - M * 2, 1, C.border, 1);
-  text(slide, 'Auto Resize Tool v18 • Video + Image • 09/08/2026', M, 688, 600, 18, { size: 11, color: C.faint });
+  text(slide, 'Auto Resize Tool v19 • Video Drive + Folder ảnh local • 09/08/2026', M, 688, 680, 18, { size: 11, color: C.faint });
   text(slide, `${page}/10`, W - 110, 688, 52, 18, { size: 11, color: C.faint, align: 'right' });
 }
 
@@ -128,26 +127,26 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
   slide.background.fill = C.white;
   rect(slide, 0, 0, 16, H, C.blue, 'none', null);
   text(slide, 'TÀI LIỆU HƯỚNG DẪN NỘI BỘ', 64, 56, 520, 24, { size: 15, bold: true, color: C.blue });
-  text(slide, 'Hướng dẫn\nAuto Resize Tool v18', 64, 132, 525, 150, { size: 54, bold: true, color: C.ink, lineSpacing: 0.92, name: 'cover-title' });
-  text(slide, 'Tải từ Google Drive, resize video và đưa ảnh vào đúng thư mục app trên Drive local.', 64, 306, 505, 86, { size: 23, color: C.muted, lineSpacing: 1.15 });
+  text(slide, 'Hướng dẫn\nAuto Resize Tool v19', 64, 132, 525, 150, { size: 54, bold: true, color: C.ink, lineSpacing: 0.92, name: 'cover-title' });
+  text(slide, 'Video lấy từ Google Drive; ảnh lấy từ folder local và chép nguyên folder vào đúng app.', 64, 306, 505, 86, { size: 23, color: C.muted, lineSpacing: 1.15 });
   smallTag(slide, 'VIDEO 4 SIZE', 64, 426, 144, C.blueSoft, C.blue2);
   smallTag(slide, 'IMAGE VÀO INPUT', 220, 426, 178, C.greenSoft, C.green);
   smallTag(slide, 'OS • W2W • W2WOS', 410, 426, 172, C.slateSoft, C.text);
   rect(slide, 640, 80, 574, 370, C.white, C.border, 'rounded-lg');
   slide.images.add({
-    blob: await imageBytes(path.join(ASSETS, 'app-main-v17-crop.png')),
-    contentType: 'image/png', alt: 'Giao diện chính Auto Resize Tool v18', fit: 'contain',
+    blob: await imageBytes(path.join(ASSETS, 'app-main-v19-crop.png')),
+    contentType: 'image/png', alt: 'Giao diện chính Auto Resize Tool v19', fit: 'contain',
     position: { left: 648, top: 88, width: 558, height: 354 },
   });
   rect(slide, 0, 520, W, 200, C.blueSoft, 'none', null);
-  text(slide, 'Dán link Drive', 64, 574, 210, 36, { size: 25, bold: true, color: C.ink });
+  text(slide, 'Chọn hai nguồn', 64, 574, 210, 36, { size: 25, bold: true, color: C.ink });
   arrow(slide, 282, 568, 52, C.blue);
   text(slide, 'Xử lý Video / Image', 344, 574, 270, 36, { size: 25, bold: true, color: C.ink });
   arrow(slide, 622, 568, 52, C.blue);
   text(slide, 'Chép đúng app', 686, 574, 220, 36, { size: 25, bold: true, color: C.ink });
   arrow(slide, 914, 568, 52, C.blue);
   text(slide, 'Kiểm tra kết quả', 978, 574, 244, 36, { size: 25, bold: true, color: C.ink });
-  text(slide, 'Bản đóng gói: AutoResizeTool_VideoImage_Input_v18_20260809', 64, 648, 720, 22, { size: 14, color: C.muted });
+  text(slide, 'Bản đóng gói: AutoResizeTool_VideoDrive_ImageFolder_v19_20260809', 64, 648, 760, 22, { size: 14, color: C.muted });
 }
 
 // 2. Overall flow
@@ -155,11 +154,11 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
   const slide = presentation.slides.add();
   addTop(slide, 'Một lần chạy xử lý cả video và ảnh', 'Luồng tổng thể', 2);
   const nodes = [
-    { x: 58, title: 'Dán link Drive', body: 'Một hoặc nhiều link folder / file', n: 1 },
-    { x: 290, title: 'Xác thực OAuth', body: 'Đăng nhập tài khoản Google thật', n: 2 },
+    { x: 58, title: 'Link video', body: 'Folder / file Google Drive', n: 1 },
+    { x: 290, title: 'Folder ảnh', body: 'Folder local trên máy', n: 2 },
     { x: 522, title: 'Chọn app', body: 'Chọn đích Video và Image', n: 3 },
-    { x: 754, title: 'Tool phân loại', body: 'Video resize • Image giữ nguyên', n: 4 },
-    { x: 986, title: 'Drive local', body: 'Tự tạo thư mục theo ngày', n: 5 },
+    { x: 754, title: 'Tool xử lý', body: 'Video resize • Ảnh giữ folder', n: 4 },
+    { x: 986, title: 'Drive local', body: 'Chép vào đúng đích app', n: 5 },
   ];
   for (const node of nodes) {
     rect(slide, node.x, 164, 190, 142, C.white, C.border, 'rounded-lg');
@@ -184,7 +183,7 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
   text(slide, 'Image\\Input', 1076, 410, 134, 58, { size: 18, bold: true, color: C.green, align: 'center', typeface: 'Consolas', valign: 'middle' });
   rect(slide, 58, 548, 1164, 82, C.amberSoft, 'none', 'rounded-lg');
   text(slide, 'Lưu ý', 78, 570, 74, 24, { size: 18, bold: true, color: C.amber });
-  text(slide, 'Tool chỉ quét file ở folder đang dán link. Folder con như “fb1” sẽ được bỏ qua.', 162, 566, 1024, 34, { size: 20, bold: true, color: C.ink, valign: 'middle' });
+  text(slide, 'Video Drive chỉ lấy tầng hiện tại; folder ảnh local được chép nguyên cấu trúc vào Image\\Input.', 162, 566, 1024, 34, { size: 20, bold: true, color: C.ink, valign: 'middle' });
   addFooter(slide, 2);
 }
 
@@ -197,7 +196,7 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
   dotBullet(slide, 'Cho phép truy cập Drive', 'Sau khi thành công, dòng trạng thái chuyển sang “Đã đăng nhập Google”.', 62, 372, 500, C.green, 52);
   rect(slide, 612, 132, 610, 390, C.white, C.border, 'rounded-lg');
   slide.images.add({
-    blob: await imageBytes(path.join(ASSETS, 'app-main-v17-crop.png')),
+    blob: await imageBytes(path.join(ASSETS, 'app-main-v19-crop.png')),
     contentType: 'image/png', alt: 'Vị trí nút đăng nhập Google', fit: 'contain',
     position: { left: 620, top: 140, width: 594, height: 374 },
   });
@@ -323,55 +322,56 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
 // 7. Image rules
 {
   const slide = presentation.slides.add();
-  addTop(slide, 'Ảnh đi thẳng vào folder Input', 'Bước 4B • Image', 7);
-  text(slide, 'Ảnh không bị resize, không đổi tên, không tạo folder ngày và không áp dụng điều kiện đủ 5 file.', M, 116, 1050, 30, { size: 20, color: C.muted });
+  addTop(slide, 'Ảnh lấy từ folder local, không qua Google Drive', 'Bước 4B • Image', 7);
+  text(slide, 'Tool chép nguyên folder ảnh vào Image\\Input; không resize, không đổi tên và không áp dụng điều kiện đủ 5 file.', M, 116, 1110, 30, { size: 20, color: C.muted });
   rect(slide, 64, 174, 270, 286, C.white, C.border, 'rounded-lg');
   text(slide, '1', 88, 196, 42, 42, { size: 32, bold: true, color: C.blue });
-  text(slide, 'Tải file ảnh', 88, 250, 220, 32, { size: 25, bold: true, color: C.ink });
-  text(slide, 'Tool nhận file trong chính folder Drive đang dán link.', 88, 300, 220, 76, { size: 18, color: C.muted, lineSpacing: 1.15 });
+  text(slide, 'Chọn folder local', 88, 250, 220, 32, { size: 25, bold: true, color: C.ink });
+  text(slide, 'Bấm “Chọn folder...” hoặc dán đường dẫn như D:\\241220_SK_apero.', 88, 300, 220, 76, { size: 18, color: C.muted, lineSpacing: 1.15 });
   text(slide, 'PNG • JPG • JPEG\nWEBP • GIF • BMP\nTIF • TIFF', 88, 384, 220, 60, { size: 16, bold: true, color: C.blue, typeface: 'Consolas' });
   arrow(slide, 348, 282, 60, C.faint);
   rect(slide, 420, 174, 270, 286, C.greenSoft, 'none', 'rounded-lg');
   text(slide, '2', 444, 196, 42, 42, { size: 32, bold: true, color: C.green });
-  text(slide, 'Giữ nguyên file', 444, 250, 220, 32, { size: 25, bold: true, color: C.ink });
-  text(slide, 'Không đổi kích thước. Không thêm OS, W2W, duration hoặc date vào tên ảnh.', 444, 300, 220, 100, { size: 18, color: C.muted, lineSpacing: 1.15 });
-  text(slide, 'Tên gốc được bảo toàn', 444, 410, 220, 24, { size: 16, bold: true, color: C.green });
+  text(slide, 'Giữ nguyên folder', 444, 250, 220, 32, { size: 25, bold: true, color: C.ink });
+  text(slide, 'Không đổi kích thước hoặc tên ảnh. Thư mục con bên trong folder nguồn vẫn được giữ.', 444, 300, 220, 100, { size: 18, color: C.muted, lineSpacing: 1.15 });
+  text(slide, 'Không cần đăng nhập Drive', 444, 410, 220, 24, { size: 16, bold: true, color: C.green });
   arrow(slide, 704, 282, 60, C.faint);
   rect(slide, 776, 174, 442, 286, C.blueSoft, 'none', 'rounded-lg');
   text(slide, '3', 800, 196, 42, 42, { size: 32, bold: true, color: C.blue2 });
   text(slide, 'Chép vào folder Input', 800, 250, 370, 32, { size: 25, bold: true, color: C.ink });
-  pathText(slide, 'Cấu trúc thư mục', 'Creative Ads\\Image\\Input', 800, 310, 380, C.blue);
-  text(slide, 'Folder Input được tự tạo nếu chưa có.', 800, 396, 380, 40, { size: 17, bold: true, color: C.blue2 });
+  pathText(slide, 'Cấu trúc thư mục', 'Creative Ads\\Image\\Input\\<Tên folder>', 800, 310, 380, C.blue);
+  text(slide, 'Ví dụ: Image\\Input\\241220_SK_apero', 800, 396, 380, 40, { size: 17, bold: true, color: C.blue2, typeface: 'Consolas' });
   rect(slide, 64, 510, 1154, 118, C.white, C.border, 'rounded-lg');
   text(slide, 'IMAGE KHÁC VIDEO Ở 3 ĐIỂM', 88, 532, 290, 24, { size: 15, bold: true, color: C.green });
-  text(slide, 'Không resize', 88, 572, 230, 28, { size: 22, bold: true, color: C.ink });
+  text(slide, 'Không qua Drive', 88, 572, 230, 28, { size: 22, bold: true, color: C.ink });
   line(slide, 326, 548, 1, 56, C.border, 1);
-  text(slide, 'Không cần đủ 5', 362, 572, 250, 28, { size: 22, bold: true, color: C.ink });
+  text(slide, 'Không resize / đủ 5', 362, 572, 250, 28, { size: 22, bold: true, color: C.ink });
   line(slide, 640, 548, 1, 56, C.border, 1);
-  text(slide, 'Không đổi tên gốc', 678, 572, 300, 28, { size: 22, bold: true, color: C.ink });
+  text(slide, 'Giữ tên và cấu trúc', 678, 572, 300, 28, { size: 22, bold: true, color: C.ink });
   addFooter(slide, 7);
 }
 
 // 8. Click-by-click
 {
   const slide = presentation.slides.add();
-  addTop(slide, 'Chạy pack bằng nút “Tải và chạy ngay”', 'Bước 5 • Thao tác', 8);
+  addTop(slide, 'Chạy bằng nút “Tải video / chép ảnh”', 'Bước 5 • Thao tác', 8);
   rect(slide, 54, 120, 830, 532, C.white, C.border, 'rounded-lg');
   slide.images.add({
-    blob: await imageBytes(path.join(ASSETS, 'app-main-v17-crop.png')),
+    blob: await imageBytes(path.join(ASSETS, 'app-main-v19-crop.png')),
     contentType: 'image/png', alt: 'Toàn bộ giao diện và các vùng thao tác', fit: 'contain',
     position: { left: 62, top: 128, width: 814, height: 516 },
   });
-  rect(slide, 84, 216, 420, 30, 'none', C.blue, 'rounded-md');
-  rect(slide, 68, 451, 430, 78, 'none', C.green, 'rounded-md');
-  rect(slide, 68, 540, 430, 38, 'none', C.amber, 'rounded-md');
-  rect(slide, 314, 307, 241, 25, 'none', C.blue, 'rounded-md');
+  rect(slide, 88, 226, 470, 30, 'none', C.blue, 'rounded-md');
+  rect(slide, 88, 326, 470, 28, 'none', C.green, 'rounded-md');
+  rect(slide, 76, 444, 450, 74, 'none', C.green, 'rounded-md');
+  rect(slide, 76, 548, 430, 30, 'none', C.amber, 'rounded-md');
+  rect(slide, 284, 355, 264, 28, 'none', C.blue, 'rounded-md');
   const steps = [
-    ['1', 'Dán link Drive', 'Có thể dán nhiều link; mỗi link một dòng.'],
-    ['2', 'Đăng nhập Google', 'Chỉ cần khi máy chưa có token hợp lệ.'],
-    ['3', 'Chọn app', 'Xác nhận đích Video và Image.'],
-    ['4', 'Chọn OS / W2W / W2W Outsource', 'Tên luồng W2W tự lấy từ input.'],
-    ['5', 'Bấm Tải và chạy ngay', 'Theo dõi trạng thái và ô kết quả bên phải.'],
+    ['1', 'Dán link video Drive', 'Bỏ trống nếu lần chạy chỉ có ảnh.'],
+    ['2', 'Chọn folder ảnh local', 'Bỏ trống nếu lần chạy chỉ có video.'],
+    ['3', 'Đăng nhập Google', 'Chỉ cần khi tải video và token chưa hợp lệ.'],
+    ['4', 'Chọn app và kiểu tên', 'Xác nhận đích Video / Image của app.'],
+    ['5', 'Bấm nút chạy màu xanh', 'Tool tự tải video, resize và chép folder ảnh.'],
   ];
   let sy = 128;
   for (const [n, titleValue, body] of steps) {
@@ -401,7 +401,7 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
     {
       x: 58, y: 382, w: 560, h: 212, color: C.amber, fill: C.amberSoft,
       error: 'Không chạy được ffprobe / DLL load failed',
-      fix: 'Dùng nguyên folder v18 đã giải nén. Không lấy riêng file EXE; thư mục _internal phải nằm cạnh EXE.',
+      fix: 'Dùng nguyên folder v19 đã giải nén. Không lấy riêng file EXE; thư mục _internal phải nằm cạnh EXE.',
     },
     {
       x: 662, y: 382, w: 560, h: 212, color: C.green, fill: C.greenSoft,
@@ -427,13 +427,14 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
 // 10. Final checklist
 {
   const slide = presentation.slides.add();
-  addTop(slide, 'Kiểm tra đủ năm điểm trước khi giao pack', 'Hoàn tất', 10);
+  addTop(slide, 'Kiểm tra đủ sáu điểm trước khi giao pack', 'Hoàn tất', 10);
   const checks = [
-    'Tài khoản Google đã đăng nhập và đọc được link nguồn',
+    'Nếu có video: tài khoản Google đọc được link nguồn',
+    'Nếu có ảnh: đã chọn đúng folder ảnh local',
     'Đúng app, đúng đường dẫn Drive local Video và Image',
     'Đúng chế độ tên: OS, W2W hoặc W2W Outsource',
     'Theme video đủ 5 nguồn nếu cần chép lên Drive local',
-    'Ô kết quả hiển thị đúng thư mục ngày và theme',
+    'Ô kết quả hiển thị đúng đường dẫn Video và Image',
   ];
   let y = 146;
   checks.forEach((value, i) => {
@@ -451,7 +452,7 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
   text(slide, '├─ Video', 786, 246, 380, 26, { size: 19, color: C.white, typeface: 'Consolas' });
   text(slide, '│  └─ 2608\\260809\\Theme', 810, 280, 360, 26, { size: 18, color: '#BFDBFE', typeface: 'Consolas' });
   text(slide, '└─ Image', 786, 326, 380, 26, { size: 19, color: C.white, typeface: 'Consolas' });
-  text(slide, '   └─ Input', 810, 360, 360, 26, { size: 18, color: '#A7F3D0', typeface: 'Consolas' });
+  text(slide, '   └─ Input\\241220_SK_apero', 810, 360, 360, 26, { size: 18, color: '#A7F3D0', typeface: 'Consolas' });
   line(slide, 762, 410, 420, 1, '#334155', 1);
   text(slide, 'Theme dưới 5 video vẫn nằm trong Output local để bổ sung sau.', 762, 430, 420, 42, { size: 17, color: '#CBD5E1' });
   rect(slide, 734, 520, 488, 112, C.blueSoft, 'none', 'rounded-lg');

@@ -1,6 +1,5 @@
 import os
 import shutil
-from datetime import datetime
 
 from .naming import sanitize_filename
 
@@ -16,11 +15,6 @@ def is_image_asset(name, mime_type=""):
     return lower_name.endswith(IMAGE_EXTS) or lower_mime.startswith("image/")
 
 
-def image_relative_dir(now=None):
-    date_code = (now or datetime.now()).strftime("%y%m%d")
-    return os.path.join(date_code[:4], f"{date_code}_Image_Ads")
-
-
 def copy_image_assets(image_items, destination_root):
     if image_items and not destination_root:
         raise RuntimeError("App chưa có đường dẫn Drive local Image.")
@@ -30,10 +24,7 @@ def copy_image_assets(image_items, destination_root):
         source_path = item.get("source_path", "")
         if not os.path.isfile(source_path):
             continue
-        destination_dir = os.path.join(
-            destination_root,
-            item.get("relative_dir") or image_relative_dir(),
-        )
+        destination_dir = destination_root
         os.makedirs(destination_dir, exist_ok=True)
         destination_path = os.path.join(
             destination_dir,

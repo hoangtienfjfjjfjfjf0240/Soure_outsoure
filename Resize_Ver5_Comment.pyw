@@ -26,7 +26,7 @@ from autoresize_tool.naming import (
     sanitize_filename,
     validate_output_naming_metadata as validate_asset_naming,
 )
-from autoresize_tool.media import copy_image_assets, image_relative_dir, is_image_asset
+from autoresize_tool.media import copy_image_assets, is_image_asset
 from autoresize_tool.oauth import (
     clear_token as clear_oauth_token,
     load_token as load_oauth_token,
@@ -594,8 +594,7 @@ def download_drive_links(run_after=False, ask_after=False):
             metadata["source_path"] = downloaded_path
             drive_video_metadata[path_key(downloaded_path)] = metadata
 
-        image_rel_dir = image_relative_dir()
-        image_download_dir = os.path.join(root_dir, "_images", image_rel_dir)
+        image_download_dir = os.path.join(root_dir, "_images")
         for idx, meta in enumerate(images_to_download, start=1):
             progress_status_label.config(text=f"Drive: Tải ảnh {idx}/{len(images_to_download)} - {meta.get('name','')}")
             root.update_idletasks()
@@ -608,7 +607,6 @@ def download_drive_links(run_after=False, ask_after=False):
             )
             drive_image_downloads.append({
                 "source_path": downloaded_path,
-                "relative_dir": image_rel_dir,
                 "source_name": meta.get("name", os.path.basename(downloaded_path)),
             })
 
@@ -1510,7 +1508,7 @@ drive_download_root_var = tk.StringVar()
 drive_auto_rename_var = tk.BooleanVar(value=False)
 drive_oauth_client_var = tk.StringVar()
 drive_auth_status_var = tk.StringVar(value="Drive auth: Chưa có oauth_client.json")
-drive_import_status_var = tk.StringVar(value="Dán link Drive; video được resize, ảnh được giữ nguyên và chép vào luồng Image.")
+drive_import_status_var = tk.StringVar(value="Dán link Drive; video được resize, ảnh giữ nguyên tên và chép vào Image/Input.")
 output_naming_mode_var = tk.StringVar(value="OS")
 w2w_flow_name_var = tk.StringVar()
 

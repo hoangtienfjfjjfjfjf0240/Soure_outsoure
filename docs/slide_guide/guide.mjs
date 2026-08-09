@@ -6,7 +6,7 @@ import { Presentation, PresentationFile } from '@oai/artifact-tool';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const ASSETS = path.join(ROOT, 'assets');
 const OUTPUT = path.join(ROOT, 'output');
-const FINAL_PPTX = path.join(ROOT, 'Huong_dan_AutoResizeTool_v17_20260809.pptx');
+const FINAL_PPTX = path.join(ROOT, 'Huong_dan_AutoResizeTool_v18_20260809.pptx');
 
 const C = {
   bg: '#F7F9FC', white: '#FFFFFF', ink: '#0F172A', text: '#334155',
@@ -82,7 +82,7 @@ function addTop(slide, titleValue, section, page) {
 
 function addFooter(slide, page) {
   line(slide, M, 681, W - M * 2, 1, C.border, 1);
-  text(slide, 'Auto Resize Tool v17 • Video + Image • 09/08/2026', M, 688, 600, 18, { size: 11, color: C.faint });
+  text(slide, 'Auto Resize Tool v18 • Video + Image • 09/08/2026', M, 688, 600, 18, { size: 11, color: C.faint });
   text(slide, `${page}/10`, W - 110, 688, 52, 18, { size: 11, color: C.faint, align: 'right' });
 }
 
@@ -128,15 +128,15 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
   slide.background.fill = C.white;
   rect(slide, 0, 0, 16, H, C.blue, 'none', null);
   text(slide, 'TÀI LIỆU HƯỚNG DẪN NỘI BỘ', 64, 56, 520, 24, { size: 15, bold: true, color: C.blue });
-  text(slide, 'Hướng dẫn\nAuto Resize Tool v17', 64, 132, 525, 150, { size: 54, bold: true, color: C.ink, lineSpacing: 0.92, name: 'cover-title' });
+  text(slide, 'Hướng dẫn\nAuto Resize Tool v18', 64, 132, 525, 150, { size: 54, bold: true, color: C.ink, lineSpacing: 0.92, name: 'cover-title' });
   text(slide, 'Tải từ Google Drive, resize video và đưa ảnh vào đúng thư mục app trên Drive local.', 64, 306, 505, 86, { size: 23, color: C.muted, lineSpacing: 1.15 });
   smallTag(slide, 'VIDEO 4 SIZE', 64, 426, 144, C.blueSoft, C.blue2);
-  smallTag(slide, 'IMAGE GIỮ NGUYÊN', 220, 426, 178, C.greenSoft, C.green);
+  smallTag(slide, 'IMAGE VÀO INPUT', 220, 426, 178, C.greenSoft, C.green);
   smallTag(slide, 'OS • W2W • W2WOS', 410, 426, 172, C.slateSoft, C.text);
   rect(slide, 640, 80, 574, 370, C.white, C.border, 'rounded-lg');
   slide.images.add({
     blob: await imageBytes(path.join(ASSETS, 'app-main-v17-crop.png')),
-    contentType: 'image/png', alt: 'Giao diện chính Auto Resize Tool v17', fit: 'contain',
+    contentType: 'image/png', alt: 'Giao diện chính Auto Resize Tool v18', fit: 'contain',
     position: { left: 648, top: 88, width: 558, height: 354 },
   });
   rect(slide, 0, 520, W, 200, C.blueSoft, 'none', null);
@@ -147,7 +147,7 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
   text(slide, 'Chép đúng app', 686, 574, 220, 36, { size: 25, bold: true, color: C.ink });
   arrow(slide, 914, 568, 52, C.blue);
   text(slide, 'Kiểm tra kết quả', 978, 574, 244, 36, { size: 25, bold: true, color: C.ink });
-  text(slide, 'Bản đóng gói: AutoResizeTool_VideoImage_W2WOS_v17_20260809', 64, 648, 720, 22, { size: 14, color: C.muted });
+  text(slide, 'Bản đóng gói: AutoResizeTool_VideoImage_Input_v18_20260809', 64, 648, 720, 22, { size: 14, color: C.muted });
 }
 
 // 2. Overall flow
@@ -181,7 +181,7 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
   text(slide, 'Không áp dụng mốc 5', 788, 456, 220, 24, { size: 17, color: C.muted });
   arrow(slide, 1002, 422, 52, C.green);
   rect(slide, 1064, 384, 158, 112, C.greenSoft, 'none', 'rounded-lg');
-  text(slide, 'Creative Ads\\Image', 1076, 410, 134, 58, { size: 18, bold: true, color: C.green, align: 'center', typeface: 'Consolas', valign: 'middle' });
+  text(slide, 'Image\\Input', 1076, 410, 134, 58, { size: 18, bold: true, color: C.green, align: 'center', typeface: 'Consolas', valign: 'middle' });
   rect(slide, 58, 548, 1164, 82, C.amberSoft, 'none', 'rounded-lg');
   text(slide, 'Lưu ý', 78, 570, 74, 24, { size: 18, bold: true, color: C.amber });
   text(slide, 'Tool chỉ quét file ở folder đang dán link. Folder con như “fb1” sẽ được bỏ qua.', 162, 566, 1024, 34, { size: 20, bold: true, color: C.ink, valign: 'middle' });
@@ -215,7 +215,7 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
   addTop(slide, 'Chọn đúng app trước khi chạy', 'Bước 2 • Đích Drive local', 4);
   dotBullet(slide, 'Chọn một hoặc nhiều app', 'Danh sách app nằm ở khu vực “App và đích drive local”. App được ghim sẽ nổi lên đầu.', 60, 145, 500, C.blue, 56);
   dotBullet(slide, 'Kiểm tra đường dẫn Video', 'Đích phải kết thúc ở Creative Ads\\Video.', 60, 255, 500, C.blue, 42);
-  dotBullet(slide, 'Kiểm tra đường dẫn Image', 'Đích phải kết thúc ở Creative Ads\\Image.', 60, 350, 500, C.green, 42);
+  dotBullet(slide, 'Kiểm tra đường dẫn Image', 'Đích phải kết thúc ở Creative Ads\\Image\\Input.', 60, 350, 500, C.green, 42);
   dotBullet(slide, 'Mở Quản lý bằng nút hoặc F2', 'Dùng “Lưu / Cập nhật” sau khi thay đổi đường dẫn.', 60, 445, 500, C.amber, 42);
   rect(slide, 626, 138, 596, 310, C.white, C.border, 'rounded-lg');
   slide.images.add({
@@ -225,7 +225,7 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
   });
   rect(slide, 626, 474, 596, 150, C.blueSoft, 'none', 'rounded-lg');
   pathText(slide, 'Ví dụ Video', 'G:\\Shared drives\\...\\iOS_HeartRate\\Creative Ads\\Video', 648, 492, 552, C.blue);
-  pathText(slide, 'Ví dụ Image', 'G:\\Shared drives\\...\\iOS_HeartRate\\Creative Ads\\Image', 648, 556, 552, C.green);
+  pathText(slide, 'Ví dụ Image', 'G:\\Shared drives\\...\\iOS_HeartRate\\Creative Ads\\Image\\Input', 648, 556, 552, C.green);
   addFooter(slide, 4);
 }
 
@@ -323,8 +323,8 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
 // 7. Image rules
 {
   const slide = presentation.slides.add();
-  addTop(slide, 'Ảnh đi thẳng vào luồng Image', 'Bước 4B • Image', 7);
-  text(slide, 'Ảnh không bị resize, không đổi tên và không áp dụng điều kiện đủ 5 file.', M, 116, 940, 30, { size: 20, color: C.muted });
+  addTop(slide, 'Ảnh đi thẳng vào folder Input', 'Bước 4B • Image', 7);
+  text(slide, 'Ảnh không bị resize, không đổi tên, không tạo folder ngày và không áp dụng điều kiện đủ 5 file.', M, 116, 1050, 30, { size: 20, color: C.muted });
   rect(slide, 64, 174, 270, 286, C.white, C.border, 'rounded-lg');
   text(slide, '1', 88, 196, 42, 42, { size: 32, bold: true, color: C.blue });
   text(slide, 'Tải file ảnh', 88, 250, 220, 32, { size: 25, bold: true, color: C.ink });
@@ -339,9 +339,9 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
   arrow(slide, 704, 282, 60, C.faint);
   rect(slide, 776, 174, 442, 286, C.blueSoft, 'none', 'rounded-lg');
   text(slide, '3', 800, 196, 42, 42, { size: 32, bold: true, color: C.blue2 });
-  text(slide, 'Chép vào Drive Image', 800, 250, 370, 32, { size: 25, bold: true, color: C.ink });
-  pathText(slide, 'Cấu trúc thư mục', 'Creative Ads\\Image\\YYMM\\YYMMDD_Image_Ads', 800, 310, 380, C.blue);
-  text(slide, 'Ví dụ: Creative Ads\\Image\\2608\\260809_Image_Ads', 800, 396, 380, 40, { size: 16, bold: true, color: C.blue2, typeface: 'Consolas' });
+  text(slide, 'Chép vào folder Input', 800, 250, 370, 32, { size: 25, bold: true, color: C.ink });
+  pathText(slide, 'Cấu trúc thư mục', 'Creative Ads\\Image\\Input', 800, 310, 380, C.blue);
+  text(slide, 'Folder Input được tự tạo nếu chưa có.', 800, 396, 380, 40, { size: 17, bold: true, color: C.blue2 });
   rect(slide, 64, 510, 1154, 118, C.white, C.border, 'rounded-lg');
   text(slide, 'IMAGE KHÁC VIDEO Ở 3 ĐIỂM', 88, 532, 290, 24, { size: 15, bold: true, color: C.green });
   text(slide, 'Không resize', 88, 572, 230, 28, { size: 22, bold: true, color: C.ink });
@@ -401,7 +401,7 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
     {
       x: 58, y: 382, w: 560, h: 212, color: C.amber, fill: C.amberSoft,
       error: 'Không chạy được ffprobe / DLL load failed',
-      fix: 'Dùng nguyên folder v17 đã giải nén. Không lấy riêng file EXE; thư mục _internal phải nằm cạnh EXE.',
+      fix: 'Dùng nguyên folder v18 đã giải nén. Không lấy riêng file EXE; thư mục _internal phải nằm cạnh EXE.',
     },
     {
       x: 662, y: 382, w: 560, h: 212, color: C.green, fill: C.greenSoft,
@@ -451,7 +451,7 @@ const presentation = Presentation.create({ slideSize: { width: W, height: H } })
   text(slide, '├─ Video', 786, 246, 380, 26, { size: 19, color: C.white, typeface: 'Consolas' });
   text(slide, '│  └─ 2608\\260809\\Theme', 810, 280, 360, 26, { size: 18, color: '#BFDBFE', typeface: 'Consolas' });
   text(slide, '└─ Image', 786, 326, 380, 26, { size: 19, color: C.white, typeface: 'Consolas' });
-  text(slide, '   └─ 2608\\260809_Image_Ads', 810, 360, 360, 26, { size: 18, color: '#A7F3D0', typeface: 'Consolas' });
+  text(slide, '   └─ Input', 810, 360, 360, 26, { size: 18, color: '#A7F3D0', typeface: 'Consolas' });
   line(slide, 762, 410, 420, 1, '#334155', 1);
   text(slide, 'Theme dưới 5 video vẫn nằm trong Output local để bổ sung sau.', 762, 430, 420, 42, { size: 17, color: '#CBD5E1' });
   rect(slide, 734, 520, 488, 112, C.blueSoft, 'none', 'rounded-lg');

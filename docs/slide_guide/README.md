@@ -1,8 +1,8 @@
-# Source slide hướng dẫn v17
+# Source slide hướng dẫn v18
 
 - `guide.mjs`: source chỉnh sửa nội dung và giao diện 10 slide.
 - `assets/`: ảnh chụp giao diện được dùng trong slide.
-- `Huong_dan_AutoResizeTool_v17_20260809.pptx`: file PowerPoint đã xuất.
+- `Huong_dan_AutoResizeTool_v18_20260809.pptx`: file PowerPoint đã xuất.
 
 Source dùng package `@oai/artifact-tool` trong Codex presentation runtime. Không commit
 `node_modules`, thư mục `output` hoặc các file render tạm.

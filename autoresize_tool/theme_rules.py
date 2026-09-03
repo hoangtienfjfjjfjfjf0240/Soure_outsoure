@@ -4,7 +4,12 @@ from .naming import asset_folder_name, path_key
 
 
 def folders_ready_for_upload(output_root, folders, metadata_values, minimum_videos=5):
-    """Return theme folders that contain enough unique source videos."""
+    """Return folders ready to upload.
+
+    The minimum applies only to structured theme folders represented by
+    metadata. Ordinary local input folders are not theme batches and must not
+    be rejected with a synthetic 0-video count.
+    """
     source_counts = {}
     for metadata in metadata_values:
         source_path = metadata.get("source_path", "")
@@ -18,7 +23,10 @@ def folders_ready_for_upload(output_root, folders, metadata_values, minimum_vide
     ready, skipped = [], []
     for folder in folders:
         count = source_counts.get(os.path.normcase(os.path.abspath(folder)))
-        source_count = len(count) if count is not None else 0
+        if count is None:
+            ready.append(folder)
+            continue
+        source_count = len(count)
         if source_count < minimum_videos:
             skipped.append((folder, source_count))
         else:

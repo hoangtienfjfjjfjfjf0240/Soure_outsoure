@@ -26,6 +26,19 @@ def save_json_atomic(path, data):
             os.remove(temp_path)
 
 
+def next_available_path(path):
+    """Return a path that does not overwrite an existing file or directory."""
+    if not os.path.exists(path):
+        return path
+    base, extension = os.path.splitext(path)
+    copy_number = 2
+    while True:
+        candidate = f"{base}_{copy_number}{extension}"
+        if not os.path.exists(candidate):
+            return candidate
+        copy_number += 1
+
+
 def packaged_file(configured_path, base_dir, filename):
     configured_path = (configured_path or "").strip()
     if configured_path:

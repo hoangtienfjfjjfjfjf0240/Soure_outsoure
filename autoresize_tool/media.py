@@ -1,7 +1,10 @@
 import os
 import shutil
+import subprocess
+from datetime import datetime
 
 from .naming import sanitize_filename
+from .storage import next_available_path
 
 
 IMAGE_EXTS = (
@@ -9,10 +12,47 @@ IMAGE_EXTS = (
 )
 
 
+def dated_upload_root(destination_root, now=None):
+    """Return YYMM/YYMMDD below a Drive asset destination."""
+    timestamp = now or datetime.now()
+    return os.path.join(
+        destination_root,
+        timestamp.strftime("%y%m"),
+        timestamp.strftime("%y%m%d"),
+    )
+
+
+def thumbnail_folder_from_config(app_config):
+    """Return the configured or conventional Thumbnail folder for an app."""
+    configured = str((app_config or {}).get("thumbnail_folder") or "").strip()
+    if configured:
+        return configured
+    video_folder = str(
+        (app_config or {}).get("video_folder")
+        or (app_config or {}).get("folder")
+        or ""
+    ).strip()
+    if not video_folder:
+        return ""
+    creative_ads_folder = os.path.dirname(os.path.normpath(video_folder))
+    return os.path.join(creative_ads_folder, "Thumbnail")
+
+
 def is_image_asset(name, mime_type=""):
     lower_name = (name or "").lower()
     lower_mime = (mime_type or "").lower()
     return lower_name.endswith(IMAGE_EXTS) or lower_mime.startswith("image/")
+
+
+def image_asset_item(source_path, source_name="", relative_directory=""):
+    """Build one copyable image record while preserving its source folders."""
+    filename = source_name or os.path.basename(source_path)
+    destination_relative = os.path.join(relative_directory, filename)
+    return {
+        "source_path": source_path,
+        "source_name": filename,
+        "destination_relative": destination_relative,
+    }
 
 
 def collect_local_image_assets(folder_paths):
@@ -30,11 +70,11 @@ def collect_local_image_assets(folder_paths):
                 source_path = os.path.join(current_root, file_name)
                 relative_path = os.path.relpath(source_path, source_root)
                 destination_relative = os.path.join(root_name, relative_path)
-                image_items.append({
-                    "source_path": source_path,
-                    "source_name": file_name,
-                    "destination_relative": destination_relative,
-                })
+                image_items.append(image_asset_item(
+                    source_path,
+                    file_name,
+                    os.path.dirname(destination_relative),
+                ))
     return image_items
 
 
@@ -65,6 +105,8 @@ def copy_image_assets(image_items, destination_root):
             destination_root,
             _safe_destination_relative(item),
         )
+        if os.path.normcase(os.path.abspath(source_path)) != os.path.normcase(os.path.abspath(destination_path)):
+            destination_path = next_available_path(destination_path)
         destination_dir = os.path.dirname(destination_path)
         os.makedirs(destination_dir, exist_ok=True)
         if os.path.normcase(os.path.abspath(source_path)) != os.path.normcase(os.path.abspath(destination_path)):
@@ -74,3 +116,68 @@ def copy_image_assets(image_items, destination_root):
             copied_directories.append(copied_root)
         copied_files.append(destination_path)
     return copied_directories, copied_files
+
+
+def copy_files_flat(file_paths, destination_root):
+    """Copy files directly into a destination without overwriting names."""
+    if file_paths and not destination_root:
+        raise RuntimeError("App chưa có đường dẫn Drive local Thumbnail.")
+    os.makedirs(destination_root, exist_ok=True)
+    copied_files = []
+    for source_path in file_paths:
+        if not os.path.isfile(source_path):
+            continue
+        destination_path = next_available_path(
+            os.path.join(destination_root, os.path.basename(source_path))
+        )
+        if os.path.normcase(os.path.abspath(source_path)) != os.path.normcase(
+            os.path.abspath(destination_path)
+        ):
+            shutil.copy2(source_path, destination_path)
+        copied_files.append(destination_path)
+    return copied_files
+
+
+def extract_video_thumbnail(video_path, thumbnail_path, ffmpeg_exe, creationflags=0):
+    """Extract the first frame of a rendered video to a JPEG atomically."""
+    destination_dir = os.path.dirname(os.path.abspath(thumbnail_path))
+    os.makedirs(destination_dir, exist_ok=True)
+    thumbnail_base, thumbnail_extension = os.path.splitext(thumbnail_path)
+    temp_thumbnail = next_available_path(
+        f"{thumbnail_base}.part{thumbnail_extension or '.jpg'}"
+    )
+    command = [
+        ffmpeg_exe,
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        video_path,
+        "-map",
+        "0:v:0",
+        "-frames:v",
+        "1",
+        "-q:v",
+        "2",
+        "-update",
+        "1",
+        temp_thumbnail,
+    ]
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            creationflags=creationflags,
+        )
+        if result.returncode != 0:
+            error_text = result.stderr.decode("utf-8", "ignore").strip()
+            raise RuntimeError(error_text[:1800] or "FFmpeg không tạo được thumbnail.")
+        os.replace(temp_thumbnail, thumbnail_path)
+        return thumbnail_path
+    finally:
+        if os.path.exists(temp_thumbnail):
+            try:
+                os.remove(temp_thumbnail)
+            except OSError:
+                pass

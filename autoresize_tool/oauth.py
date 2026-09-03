@@ -129,7 +129,7 @@ def fetch_account_email(session):
         return ""
 
 
-def interactive_login(client_path, cache_dir, ssl_verify=True, clipboard=None):
+def interactive_login(client_path, cache_dir, ssl_verify=True, clipboard=None, ui_pump=None):
     client_cfg = read_client(client_path)
     verifier = secrets.token_urlsafe(64).rstrip("=")
     challenge = base64.urlsafe_b64encode(
@@ -194,6 +194,8 @@ def interactive_login(client_path, cache_dir, ssl_verify=True, clipboard=None):
     deadline = time.time() + 240
     while time.time() < deadline and not server.auth_code and not server.auth_error:
         server.handle_request()
+        if ui_pump:
+            ui_pump()
     server.server_close()
     if server.auth_error:
         raise RuntimeError(f"Google OAuth lỗi: {server.auth_error}")
@@ -223,13 +225,20 @@ def interactive_login(client_path, cache_dir, ssl_verify=True, clipboard=None):
     return load_token(cache_dir)
 
 
-def make_session(client_path, cache_dir, interactive=False, ssl_verify=True, clipboard=None):
+def make_session(
+    client_path,
+    cache_dir,
+    interactive=False,
+    ssl_verify=True,
+    clipboard=None,
+    ui_pump=None,
+):
     client_cfg = read_client(client_path)
     token_data = load_token(cache_dir)
     if not token_data and not interactive:
         raise RuntimeError("Chưa đăng nhập Google Drive trên máy này.")
     if not token_data:
-        token_data = interactive_login(client_path, cache_dir, ssl_verify, clipboard)
+        token_data = interactive_login(client_path, cache_dir, ssl_verify, clipboard, ui_pump)
     if not access_token_valid(token_data):
         try:
             token_data = refresh_token(client_cfg, token_data, cache_dir, ssl_verify)
@@ -237,7 +246,7 @@ def make_session(client_path, cache_dir, interactive=False, ssl_verify=True, cli
             message = str(exc).strip() or "Google Drive token không hợp lệ."
             if interactive and is_revoked_error(message):
                 clear_token(cache_dir)
-                token_data = interactive_login(client_path, cache_dir, ssl_verify, clipboard)
+                token_data = interactive_login(client_path, cache_dir, ssl_verify, clipboard, ui_pump)
             else:
                 raise RuntimeError(message) from exc
     if not token_data or not token_data.get("access_token"):

@@ -1,6 +1,8 @@
 __pycache__/
 build/
 dist/
+build_*/
+dist_*/
 build_pyinstaller/
 outputs/
 docs/slide_guide/output/

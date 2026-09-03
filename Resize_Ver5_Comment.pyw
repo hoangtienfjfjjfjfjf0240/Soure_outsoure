@@ -3,7 +3,6 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk, colorchooser
 import os
 import subprocess
-import threading
 import shutil
 import sys
 import requests
@@ -26,13 +25,28 @@ from autoresize_tool.naming import (
     sanitize_filename,
     validate_output_naming_metadata as validate_asset_naming,
 )
-from autoresize_tool.media import collect_local_image_assets, copy_image_assets
+from autoresize_tool.media import (
+    collect_local_image_assets,
+    copy_files_flat,
+    copy_image_assets,
+    dated_upload_root,
+    extract_video_thumbnail,
+    image_asset_item,
+    is_image_asset,
+    thumbnail_folder_from_config,
+)
 from autoresize_tool.oauth import (
     clear_token as clear_oauth_token,
     load_token as load_oauth_token,
     make_session as make_oauth_session,
 )
-from autoresize_tool.storage import load_json, packaged_file, save_json_atomic
+from autoresize_tool.storage import (
+    load_json,
+    next_available_path,
+    packaged_file,
+    save_json_atomic,
+)
+from autoresize_tool.targets import build_app_target_snapshot
 from autoresize_tool.theme_rules import folders_ready_for_upload
 
 # ---- DPI aware (Windows) ----
@@ -60,6 +74,22 @@ def app_base_dir():
 BASE_DIR = app_base_dir()
 CONFIG_FILE = os.path.join(BASE_DIR, "config.json")
 CUSTOM_LINKS_FILE = os.path.join(BASE_DIR, "custom_links.json")
+
+def install_packaged_defaults():
+    if not getattr(sys, "frozen", False):
+        return
+    packaged_root = getattr(sys, "_MEIPASS", "")
+    for filename in ("config.json", "custom_links.json"):
+        destination = os.path.join(BASE_DIR, filename)
+        source = os.path.join(packaged_root, filename)
+        if os.path.exists(destination) or not os.path.isfile(source):
+            continue
+        try:
+            shutil.copy2(source, destination)
+        except OSError:
+            pass
+
+install_packaged_defaults()
 
 def configure_ssl_trust():
     try:
@@ -141,12 +171,18 @@ drive_import_dirs = []
 drive_video_metadata = {}
 drive_image_downloads = []
 drive_rendered_output_dirs = []
+rendered_video_metadata = {}
+rendered_thumbnail_records = []
 internal_unc_links = []
 internal_video_links = []
 internal_image_links = []
+internal_thumbnail_links = []
 _dirty = False
 _selected_app_set = set()
 _app_check_vars = {}
+_app_check_widgets = {}
+_selection_controls = []
+_ui_processing = False
 
 # ----------------- LOAD/SAVE -----------------
 def load_config():
@@ -195,6 +231,16 @@ def save_config_data(data):
 def load_custom_links():
     global custom_links
     custom_links = load_json(CUSTOM_LINKS_FILE, {})
+    changed = False
+    for app_config in custom_links.values():
+        if not isinstance(app_config, dict) or app_config.get("thumbnail_folder"):
+            continue
+        thumbnail_folder = thumbnail_folder_from_config(app_config)
+        if thumbnail_folder:
+            app_config["thumbnail_folder"] = thumbnail_folder
+            changed = True
+    if changed:
+        save_custom_links()
 
 def save_custom_links():
     save_json_atomic(CUSTOM_LINKS_FILE, custom_links)
@@ -340,6 +386,7 @@ def make_drive_oauth_session(oauth_client_path, interactive=False):
         interactive=interactive,
         ssl_verify=SSL_CA_BUNDLE or True,
         clipboard=pyperclip,
+        ui_pump=root.update if "root" in globals() else None,
     )
 
 
@@ -404,14 +451,15 @@ def drive_oauth_login_worker():
         clear_drive_oauth_token()
         drive_import_status_var.set("?ang m? tr?nh duy?t ?? ??ng nh?p Google...")
         _session, email = make_drive_oauth_session(oauth_path, interactive=True)
-        root.after(0, lambda: (
-            refresh_drive_auth_status_text(),
-            drive_import_status_var.set(f"Đã đăng nhập Google Drive: {email or 'thành công'}"),
-            messagebox.showinfo("Google Drive", f"Đăng nhập Google thành công.\n{email or ''}".strip())
-        ))
+        refresh_drive_auth_status_text()
+        drive_import_status_var.set(f"Đã đăng nhập Google Drive: {email or 'thành công'}")
+        messagebox.showinfo(
+            "Google Drive",
+            f"Đăng nhập Google thành công.\n{email or ''}".strip(),
+        )
     except Exception as e:
         message = str(e).strip() or "Không đăng nhập được Google Drive."
-        root.after(0, lambda msg=message: messagebox.showerror("Google Drive", msg))
+        messagebox.showerror("Google Drive", message)
 
 def drive_oauth_logout():
     try:
@@ -460,16 +508,89 @@ def is_drive_video(meta):
     mime = (meta.get("mimeType") or "").lower()
     return name.endswith(VIDEO_EXTS) or mime.startswith("video/")
 
+
+def is_drive_image(meta):
+    return is_image_asset(meta.get("name", ""), meta.get("mimeType", ""))
+
 def next_unique_path(path):
-    if not os.path.exists(path):
-        return path
-    base, ext = os.path.splitext(path)
-    i = 2
-    while True:
-        candidate = f"{base}_{i}{ext}"
-        if not os.path.exists(candidate):
-            return candidate
-        i += 1
+    return next_available_path(path)
+
+
+def free_space_for_path(path):
+    candidate = os.path.abspath(path)
+    while not os.path.exists(candidate):
+        parent = os.path.dirname(candidate)
+        if parent == candidate:
+            break
+        candidate = parent
+    return shutil.disk_usage(candidate).free
+
+
+def drive_root_with_capacity(preferred_root, drive_items):
+    known_bytes = sum(
+        int(item.get("size") or 0)
+        for item in drive_items
+        if str(item.get("size") or "").isdigit()
+    )
+    required_free = max(512 * 1024 * 1024, known_bytes + 256 * 1024 * 1024)
+    if free_space_for_path(preferred_root) >= required_free:
+        return preferred_root
+
+    fallback_root = os.path.join(
+        os.environ.get("LOCALAPPDATA", BASE_DIR),
+        "AutoResizeTool",
+        "drive_downloads",
+    )
+    if (
+        os.path.normcase(os.path.abspath(fallback_root))
+        != os.path.normcase(os.path.abspath(preferred_root))
+        and free_space_for_path(fallback_root) >= required_free
+    ):
+        drive_download_root_var.set(fallback_root)
+        config["drive_download_root"] = fallback_root
+        save_config_data(config)
+        drive_import_status_var.set(
+            "Ổ lưu cũ đã hết chỗ; tool tự chuyển file tải tạm sang ổ C."
+        )
+        return fallback_root
+
+    raise RuntimeError(
+        "Ổ lưu file tải về không còn đủ dung lượng. "
+        "Hãy chọn folder trên ổ C hoặc G tại mục 'Lưu file tải về'."
+    )
+
+
+def resize_root_with_capacity(preferred_root, source_files, output_count):
+    source_bytes = sum(
+        os.path.getsize(path)
+        for path in source_files
+        if os.path.isfile(path)
+    )
+    required_free = max(
+        2 * 1024 * 1024 * 1024,
+        int(source_bytes * max(output_count, 1) * 1.5),
+    )
+    if free_space_for_path(preferred_root) >= required_free:
+        return preferred_root
+
+    system_drive = os.environ.get("SystemDrive", "C:") + os.sep
+    fallback_root = os.path.join(system_drive, "AutoResizeOutput")
+    if free_space_for_path(fallback_root) < required_free:
+        raise RuntimeError(
+            "Không còn đủ dung lượng để resize trên cả ổ Output đã chọn và ổ C."
+        )
+
+    os.makedirs(fallback_root, exist_ok=True)
+    output_var.set(fallback_root)
+    config["output_folder"] = fallback_root
+    save_config_data(config)
+    messagebox.showwarning(
+        "Tự đổi thư mục Output",
+        f"Ổ chứa Output cũ không đủ dung lượng.\n"
+        f"Tool đã tự chuyển Output sang:\n{fallback_root}",
+    )
+    return fallback_root
+
 
 def should_skip_input_video_file(dirpath, filename):
     lower_name = filename.lower()
@@ -495,7 +616,28 @@ def drive_output_name(meta, index):
     stem, ext = os.path.splitext(original)
     return f"{app}_{date}_{index:03d}_{stem}{ext}"
 
-def download_drive_file(session, file_meta, dest_dir, index, preserve_original_name=False):
+def update_drive_download_progress(file_number, file_count, file_name, downloaded, expected):
+    progress_bar.stop()
+    progress_bar.config(mode="determinate", maximum=max(expected, 1))
+    progress_bar["value"] = min(downloaded, max(expected, 1))
+    downloaded_mb = downloaded / (1024 * 1024)
+    if expected:
+        size_text = f"{downloaded_mb:.1f}/{expected / (1024 * 1024):.1f} MB"
+    else:
+        size_text = f"{downloaded_mb:.1f} MB"
+    progress_status_label.config(
+        text=f"Drive: Đang tải {file_number}/{file_count} - {file_name} ({size_text})"
+    )
+
+
+def download_drive_file(
+    session,
+    file_meta,
+    dest_dir,
+    index,
+    preserve_original_name=False,
+    progress_callback=None,
+):
     os.makedirs(dest_dir, exist_ok=True)
     filename = (
         sanitize_filename(file_meta.get("name", f"drive_file_{index}"))
@@ -503,13 +645,33 @@ def download_drive_file(session, file_meta, dest_dir, index, preserve_original_n
         else drive_output_name(file_meta, index)
     )
     dest_path = next_unique_path(os.path.join(dest_dir, filename))
+    base, extension = os.path.splitext(dest_path)
+    temp_path = next_unique_path(f"{base}.part{extension}")
     url = f"https://www.googleapis.com/drive/v3/files/{file_meta['id']}?alt=media&supportsAllDrives=true"
-    with drive_api_get(session, url, stream=True) as r, open(dest_path, "wb") as f:
-        for chunk in r.iter_content(chunk_size=1024 * 1024):
-            if cancel_flag:
-                raise RuntimeError("Đã hủy tải Drive.")
-            if chunk:
-                f.write(chunk)
+    try:
+        with drive_api_get(session, url, stream=True) as r, open(temp_path, "wb") as f:
+            expected_bytes = int(
+                file_meta.get("size")
+                or r.headers.get("Content-Length")
+                or 0
+            )
+            downloaded_bytes = 0
+            for chunk in r.iter_content(chunk_size=1024 * 1024):
+                if cancel_flag:
+                    raise RuntimeError("Đã hủy tải Drive.")
+                if chunk:
+                    f.write(chunk)
+                    downloaded_bytes += len(chunk)
+                    if progress_callback:
+                        progress_callback(downloaded_bytes, expected_bytes)
+                root.update()
+        os.replace(temp_path, dest_path)
+    finally:
+        if os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
     return dest_path
 
 def folder_has_videos(path):
@@ -565,19 +727,23 @@ def selected_local_image_folders():
 
 
 def refresh_local_image_assets():
-    global drive_image_downloads
     folders = selected_local_image_folders()
-    drive_image_downloads = collect_local_image_assets(folders)
-    return folders, drive_image_downloads
+    return folders, collect_local_image_assets(folders)
 
 
 def download_drive_links(run_after=False, ask_after=False):
     global cancel_flag, drive_video_metadata, drive_image_downloads, drive_rendered_output_dirs
     cancel_flag = False
     started_workflow = False
+    target_snapshot = capture_selected_app_targets(confirm_upload=True) if run_after else None
+    if run_after and target_snapshot is None:
+        return
     links = parse_drive_links(drive_links_text.get("1.0", tk.END))
     if not links:
-        messagebox.showwarning("Video Drive", "Chưa dán link Drive video hợp lệ.")
+        messagebox.showwarning(
+            "Nguồn Drive",
+            "Chưa dán link file hoặc folder Google Drive hợp lệ.",
+        )
         return
 
     root_dir = drive_download_root_var.get().strip() or os.path.join(BASE_DIR, "drive_downloads")
@@ -588,13 +754,14 @@ def download_drive_links(run_after=False, ask_after=False):
         drive_image_downloads = []
         drive_rendered_output_dirs = []
 
-        progress_status_label.config(text="Drive: Đang kết nối tài khoản Google để tải video...")
-        root.update_idletasks()
+        progress_status_label.config(text="Drive: Đang kết nối tài khoản Google để tải dữ liệu...")
+        root.update()
         session, drive_auth_info = make_drive_session(interactive_oauth=True)
         drive_auth_status_var.set(f"Drive auth: OAuth - {drive_auth_info.get('email') or 'Google'}")
         os.makedirs(root_dir, exist_ok=True)
 
         videos_to_download = []
+        images_to_download = []
         for link in links:
             file_id, kind = extract_drive_id(link)
             if not file_id:
@@ -602,27 +769,93 @@ def download_drive_links(run_after=False, ask_after=False):
             meta = get_drive_file_meta(session, file_id)
             if meta.get("mimeType") == "application/vnd.google-apps.folder" or kind == "folder":
                 folder_name = sanitize_filename(meta.get("name", file_id))
-                progress_status_label.config(text=f"Drive: Quét video trong folder {folder_name}...")
-                root.update_idletasks()
-                for item in list_drive_folder_files(session, file_id, folder_name):
+                progress_status_label.config(text=f"Drive: Quét video và ảnh trong folder {folder_name}...")
+                root.update()
+                for item in list_drive_folder_files(
+                    session,
+                    file_id,
+                    folder_name,
+                    include_subfolders=True,
+                ):
                     if is_drive_video(item):
                         videos_to_download.append(item)
+                    elif is_drive_image(item):
+                        images_to_download.append(item)
             elif is_drive_video(meta):
                 meta["_rel_path"] = ""
                 videos_to_download.append(meta)
+            elif is_drive_image(meta):
+                meta["_rel_path"] = ""
+                images_to_download.append(meta)
 
-        if not videos_to_download:
-            raise RuntimeError("Không tìm thấy video ở tầng hiện tại của link Drive.")
+        if not videos_to_download and not images_to_download:
+            raise RuntimeError(
+                "Không tìm thấy video hoặc ảnh được hỗ trợ trong link Drive."
+            )
 
+        root_dir = drive_root_with_capacity(
+            root_dir,
+            videos_to_download + images_to_download,
+        )
+        os.makedirs(root_dir, exist_ok=True)
+
+        total_drive_files = len(videos_to_download) + len(images_to_download)
         for idx, meta in enumerate(videos_to_download, start=1):
             metadata = initial_drive_asset_metadata(meta.get("name", ""))
             dest_dir = os.path.join(root_dir, drive_asset_folder_name(metadata))
             progress_status_label.config(text=f"Drive: Tải video {idx}/{len(videos_to_download)} - {meta.get('name','')}")
-            root.update_idletasks()
-            downloaded_path = download_drive_file(session, meta, dest_dir, idx)
+            root.update()
+            downloaded_path = download_drive_file(
+                session,
+                meta,
+                dest_dir,
+                idx,
+                progress_callback=lambda downloaded, expected, number=idx, item=meta: update_drive_download_progress(
+                    number,
+                    total_drive_files,
+                    item.get("name", ""),
+                    downloaded,
+                    expected,
+                ),
+            )
             downloaded_videos.append(downloaded_path)
             metadata["source_path"] = downloaded_path
             drive_video_metadata[path_key(downloaded_path)] = metadata
+
+        if images_to_download:
+            image_batch_dir = next_unique_path(os.path.join(
+                root_dir,
+                "ImageAds_Drive",
+                datetime.now().strftime("%y%m%d_%H%M%S"),
+            ))
+            os.makedirs(image_batch_dir, exist_ok=True)
+            for idx, meta in enumerate(images_to_download, start=1):
+                overall_index = len(videos_to_download) + idx
+                relative_directory = meta.get("_rel_path", "")
+                local_directory = os.path.join(image_batch_dir, relative_directory)
+                progress_status_label.config(
+                    text=f"Drive: Tải ảnh {idx}/{len(images_to_download)} - {meta.get('name','')}"
+                )
+                root.update()
+                downloaded_path = download_drive_file(
+                    session,
+                    meta,
+                    local_directory,
+                    idx,
+                    preserve_original_name=True,
+                    progress_callback=lambda downloaded, expected, number=overall_index, item=meta: update_drive_download_progress(
+                        number,
+                        total_drive_files,
+                        item.get("name", ""),
+                        downloaded,
+                        expected,
+                    ),
+                )
+                drive_image_downloads.append(image_asset_item(
+                    downloaded_path,
+                    meta.get("name", ""),
+                    relative_directory,
+                ))
 
         import_dirs = []
         for downloaded_path in downloaded_videos:
@@ -632,16 +865,24 @@ def download_drive_links(run_after=False, ask_after=False):
         replace_drive_input_paths(import_dirs)
         drive_review_btn.config(state=(tk.NORMAL if drive_video_metadata else tk.DISABLED))
 
-        data_summary = f"{len(downloaded_videos)} video Drive"
+        summary_parts = []
+        if downloaded_videos:
+            summary_parts.append(f"{len(downloaded_videos)} video")
+        if drive_image_downloads:
+            summary_parts.append(f"{len(drive_image_downloads)} ảnh Image Ads")
+        data_summary = " và ".join(summary_parts)
         if run_after:
-            drive_import_status_var.set(f"Đã nhận {data_summary}. Đang xử lý Drive local.")
+            drive_import_status_var.set(f"Đã nhận {data_summary}. Đang xử lý đúng app đã chọn.")
             progress_status_label.config(text=f"Đã nhận {data_summary}, đang chạy tự động.")
             set_ui_for_processing(False)
             started_workflow = True
-            threading.Thread(target=_main_workflow_worker, daemon=True).start()
+            if downloaded_videos:
+                _main_workflow_worker(target_snapshot)
+            else:
+                upload_downloaded_drive_images_only(target_snapshot)
             return
 
-        drive_import_status_var.set(f"Đã nhận {data_summary}. Sẵn sàng xử lý.")
+        drive_import_status_var.set(f"Đã tải {data_summary}. Sẵn sàng xử lý.")
         progress_status_label.config(text=f"Đã nhận {data_summary}.")
         set_ui_for_processing(False)
         started_workflow = True
@@ -783,7 +1024,7 @@ def open_drive_asset_editor(start_after_save=False):
         drive_import_status_var.set(f"Da duyet ten {len(editable_rows)} video Drive - san sang render 4 size.")
         win.destroy()
         if and_run:
-            threading.Thread(target=_main_workflow_worker, daemon=True).start()
+            _main_workflow_worker()
 
     ttk.Button(actions, text="Dong", command=win.destroy).pack(side="right", padx=(6, 0))
     ttk.Button(actions, text="Luu ten", command=lambda: save_rows(False)).pack(side="right", padx=(6, 0))
@@ -878,7 +1119,41 @@ def sizes_for_mode(_mode):
 def get_selected_apps():
     return sorted(_selected_app_set)
 
+
+def capture_selected_app_targets(confirm_upload=False):
+    try:
+        selected_apps, app_targets = build_app_target_snapshot(
+            custom_links,
+            get_selected_apps(),
+        )
+    except ValueError as exc:
+        messagebox.showerror("Ứng dụng", str(exc))
+        return None
+    if confirm_upload:
+        target_lines = []
+        for tag in selected_apps:
+            app_cfg = app_targets[tag]
+            video_root = (app_cfg.get("video_folder") or app_cfg.get("folder") or "").strip()
+            image_root = (app_cfg.get("image_folder") or "").strip()
+            target_lines.append(
+                f"• {tag}\n"
+                f"  Video: {video_root or '(chưa cấu hình)'}\n"
+                f"  Image: {image_root or '(chưa cấu hình)'}"
+            )
+        confirmed = messagebox.askyesno(
+            "Xác nhận đúng app upload",
+            "Tool sẽ khóa app đích sau đây cho toàn bộ lượt chạy:\n\n"
+            + "\n\n".join(target_lines)
+            + "\n\nTiếp tục?",
+        )
+        if not confirmed:
+            return None
+    return selected_apps, app_targets
+
+
 def set_ui_for_processing(is_processing):
+    global _ui_processing
+    _ui_processing = is_processing
     state = tk.DISABLED if is_processing else tk.NORMAL
     cancel_state = tk.NORMAL if is_processing else tk.DISABLED
     for btn in [
@@ -887,11 +1162,20 @@ def set_ui_for_processing(is_processing):
         upload_image_btn, local_image_browse_btn,
     ]:
         btn.config(state=state)
+    for control in _selection_controls:
+        control.config(state=state)
+    for checkbox in _app_check_widgets.values():
+        checkbox.config(state=state)
     drive_review_btn.config(state=(tk.DISABLED if is_processing or not drive_video_metadata else tk.NORMAL))
     cancel_btn.config(state=cancel_state)
     skip_btn.config(state=cancel_state)
-    if is_processing: progress_bar.start(10)
-    else: progress_bar.stop(); progress_bar['value'] = 0
+    if is_processing:
+        progress_bar.stop()
+        progress_bar.config(mode="indeterminate", maximum=100)
+        progress_bar.start(10)
+    else:
+        progress_bar.stop()
+        progress_bar["value"] = 0
 
 
 def skip_current(set_flag=True):
@@ -931,14 +1215,46 @@ def _theme_folders_ready_for_upload(output_root, folders, minimum_videos=5):
     return folders_ready_for_upload(
         output_root,
         folders,
-        drive_video_metadata.values(),
+        rendered_video_metadata.values(),
         minimum_videos,
     )
 
 
+def create_video_thumbnail(video_path, output_root):
+    """Extract the first rendered frame using the final video filename."""
+    thumbnail_dir = os.path.join(output_root, ".thumbnails")
+    os.makedirs(thumbnail_dir, exist_ok=True)
+    video_stem = os.path.splitext(os.path.basename(video_path))[0]
+    thumbnail_path = next_unique_path(os.path.join(thumbnail_dir, f"{video_stem}.jpg"))
+    return extract_video_thumbnail(
+        video_path,
+        thumbnail_path,
+        FFMPEG_EXE,
+        creationflags=CREATE_NO_WINDOW,
+    )
+
+
+def thumbnail_files_for_output_folders(output_folders):
+    selected = []
+    normalized_folders = [os.path.abspath(folder) for folder in output_folders]
+    for record in rendered_thumbnail_records:
+        video_path = os.path.abspath(record.get("video_path", ""))
+        for folder in normalized_folders:
+            try:
+                if os.path.commonpath([video_path, folder]) == folder:
+                    selected.append(record["thumbnail_path"])
+                    break
+            except ValueError:
+                continue
+    return selected
+
+
 
 def process_videos_func():
-    global cancel_flag, skip_current_flag, current_ffmpeg_process, drive_rendered_output_dirs
+    global cancel_flag, skip_current_flag, current_ffmpeg_process
+    global drive_rendered_output_dirs, rendered_video_metadata, rendered_thumbnail_records
+    rendered_video_metadata = {}
+    rendered_thumbnail_records = []
     output_folder = output_var.get()
     mode = mode_var.get()
     roots = input_dirs[:] if input_dirs else []
@@ -1000,6 +1316,11 @@ def process_videos_func():
     qual_preset, qual_crf = "ultrafast", "23"
     bg = bg_option_var.get()
     standard_sizes = sizes_for_mode(mode)
+    output_folder = resize_root_with_capacity(
+        output_folder,
+        files,
+        len(standard_sizes),
+    )
     ops = sum(len(standard_sizes) for _path in files)
     done = 0
     drive_rendered_output_dirs = []
@@ -1019,6 +1340,9 @@ def process_videos_func():
         drive_metadata = drive_video_metadata.get(path_key(path))
         local_metadata = infer_structured_asset_metadata(path) if not drive_metadata else None
         active_metadata = drive_metadata or local_metadata
+        if active_metadata:
+            active_metadata["source_path"] = path
+            rendered_video_metadata[path_key(path)] = active_metadata
 
         if active_metadata and duration_sec <= 0:
             messagebox.showerror("Drive", f"Không đọc được số giây video:\n{active_metadata.get('source_name', base)}")
@@ -1037,14 +1361,16 @@ def process_videos_func():
             messagebox.showerror("Dat ten output", naming_error)
             return False
 
+        skip_this_file = False
         for suf, dims in standard_sizes:
             if cancel_flag:
                 break
             if skip_current_flag:
                 progress_status_label.config(text=f"Bo qua: {base}{suf}")
-                root.update_idletasks()
+                root.update()
                 skip_current(False)
-                continue
+                skip_this_file = True
+                break
 
             done += 1
             w, h = dims.split(":")
@@ -1058,7 +1384,9 @@ def process_videos_func():
                 out_filename = f"{base}{suf}{dur_suffix}.mp4"
 
             os.makedirs(final_output_dir, exist_ok=True)
-            out = os.path.join(final_output_dir, out_filename)
+            out = next_unique_path(os.path.join(final_output_dir, out_filename))
+            output_base, output_extension = os.path.splitext(out)
+            temp_out = next_unique_path(f"{output_base}.part{output_extension}")
             progress_name = os.path.splitext(out_filename)[0]
             progress_status_label.config(text=f"Resize {progress_name} ({done}/{ops})")
 
@@ -1069,7 +1397,7 @@ def process_videos_func():
             if bg == "color":
                 color = color_value.get()
                 vf = f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color={color},setsar=1,format=yuv420p"
-                cmd += ["-vf", vf, *v, *a, "-map", "0:v:0", "-map", "0:a?", out]
+                cmd += ["-vf", vf, *v, *a, "-map", "0:v:0", "-map", "0:a?", temp_out]
             elif bg == "blur":
                 blur = blur_value.get()
                 fc = (
@@ -1077,15 +1405,16 @@ def process_videos_func():
                     f"crop={w}:{h},gblur=sigma={blur}[b];[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[f];"
                     f"[b][f]overlay=(W-w)/2:(H-h)/2,format=yuv420p[v]"
                 )
-                cmd += ["-filter_complex", fc, "-map", "[v]", "-map", "0:a?", *v, *a, out]
+                cmd += ["-filter_complex", fc, "-map", "[v]", "-map", "0:a?", *v, *a, temp_out]
             elif bg == "scale_fill":
                 vf = f"scale={w}:-1,crop={w}:{h},setsar=1,format=yuv420p"
-                cmd += ["-vf", vf, *v, *a, "-map", "0:v:0", "-map", "0:a?", out]
+                cmd += ["-vf", vf, *v, *a, "-map", "0:v:0", "-map", "0:a?", temp_out]
             else:
                 vf = f"scale={w}:{h}:force_original_aspect_ratio=decrease,setsar=1,format=yuv420p"
-                cmd += ["-vf", vf, *v, *a, "-map", "0:v:0", "-map", "0:a?", out]
+                cmd += ["-vf", vf, *v, *a, "-map", "0:v:0", "-map", "0:a?", temp_out]
 
             try:
+                was_skipped = False
                 current_ffmpeg_process = subprocess.Popen(
                     cmd,
                     creationflags=CREATE_NO_WINDOW,
@@ -1100,16 +1429,27 @@ def process_videos_func():
                     if skip_current_flag:
                         current_ffmpeg_process.terminate()
                         current_ffmpeg_process.wait()
+                        was_skipped = True
+                        skip_this_file = True
                         progress_status_label.config(text=f"Bo qua: {base}{suf}")
-                        root.update_idletasks()
+                        root.update()
                         skip_current(False)
                         break
-                    root.update_idletasks()
+                    root.update()
                     time.sleep(0.1)
 
-                if current_ffmpeg_process.returncode != 0 and not cancel_flag and not skip_current_flag:
+                if cancel_flag or was_skipped:
+                    if os.path.exists(temp_out):
+                        os.remove(temp_out)
+                    if was_skipped:
+                        break
+                    continue
+
+                if current_ffmpeg_process.returncode != 0:
                     _, stderr = current_ffmpeg_process.communicate()
                     err = compact_error_text(stderr.decode("utf-8", "ignore"))
+                    if os.path.exists(temp_out):
+                        os.remove(temp_out)
                     messagebox.showerror(
                         "FFmpeg",
                         "Không thể resize video.\n\n"
@@ -1119,29 +1459,39 @@ def process_videos_func():
                         f"{ffmpeg_path_hint()}"
                     )
                     return False
-
-                if (cancel_flag or skip_current_flag) and os.path.exists(out):
-                    try:
-                        os.remove(out)
-                    except Exception:
-                        pass
+                os.replace(temp_out, out)
+                progress_status_label.config(text=f"Tạo thumbnail: {progress_name}")
+                root.update()
+                thumbnail_path = create_video_thumbnail(out, output_folder)
+                rendered_thumbnail_records.append({
+                    "video_path": out,
+                    "thumbnail_path": thumbnail_path,
+                })
 
             except Exception as e:
+                if os.path.exists(temp_out):
+                    try:
+                        os.remove(temp_out)
+                    except OSError:
+                        pass
                 messagebox.showerror(
                     "FFmpeg",
-                    "Không thể bắt đầu FFmpeg.\n\n"
+                    "Không thể hoàn tất resize hoặc tạo thumbnail.\n\n"
                     f"Input:\n{path}\n\n"
                     f"Output:\n{out}\n\n"
                     f"Lỗi:\n{e}\n\n"
                     f"{ffmpeg_path_hint()}"
                 )
                 return False
+        if skip_this_file:
+            continue
     return not cancel_flag
 
 def _display_link_results():
     clear_link_widgets()
     groups = (
         ("Drive local - Video", internal_video_links),
+        ("Drive local - Thumbnail", internal_thumbnail_links),
         ("Drive local - Image", internal_image_links),
     )
     row_index = 0
@@ -1162,15 +1512,112 @@ def _display_link_results():
             ent.pack(side="left", fill="x", expand=True, padx=6)
             ttk.Button(row, text="Copy", command=lambda l=local_path: copy_to_clipboard(l)).pack(side="left")
 
-def upload_local_images_only():
-    global internal_unc_links, internal_video_links, internal_image_links, cancel_flag
+
+def copy_image_items_to_apps(
+    image_items,
+    selected_apps,
+    progress_prefix="Upload ảnh",
+    app_targets=None,
+):
+    errors = []
+    copied_file_count = 0
+    for app_idx, tag in enumerate(selected_apps, start=1):
+        if cancel_flag:
+            break
+        app_cfg = (app_targets or custom_links).get(tag, {})
+        image_dest_root = (app_cfg.get("image_folder") or "").strip()
+        progress_status_label.config(
+            text=f"{progress_prefix} [{app_idx}/{len(selected_apps)}] {tag}..."
+        )
+        root.update()
+        if not image_dest_root:
+            errors.append(f"{tag}: chưa có đường dẫn Drive local Image")
+            continue
+        try:
+            dated_image_root = dated_upload_root(image_dest_root)
+            copied_image_dirs, copied_images = copy_image_assets(
+                image_items,
+                dated_image_root,
+            )
+            copied_file_count += len(copied_images)
+            for destination_dir in copied_image_dirs:
+                if destination_dir not in internal_image_links:
+                    internal_image_links.append(destination_dir)
+        except Exception as exc:
+            errors.append(f"{tag}: {exc}")
+    return copied_file_count, errors
+
+
+def upload_downloaded_drive_images_only(target_snapshot=None):
+    global internal_unc_links, internal_video_links, internal_image_links
+    global internal_thumbnail_links, cancel_flag, drive_image_downloads
     cancel_flag = False
     internal_unc_links = []
     internal_video_links = []
     internal_image_links = []
+    internal_thumbnail_links = []
     clear_link_widgets()
     set_ui_for_processing(True)
     try:
+        image_items = list(drive_image_downloads)
+        if not image_items:
+            raise RuntimeError("Link Drive không có ảnh Image Ads để upload.")
+        target_snapshot = target_snapshot or capture_selected_app_targets(confirm_upload=True)
+        if target_snapshot is None:
+            return
+        selected_apps, app_targets = target_snapshot
+
+        copied_file_count, errors = copy_image_items_to_apps(
+            image_items,
+            selected_apps,
+            "Upload ảnh Drive",
+            app_targets,
+        )
+        internal_unc_links = list(internal_image_links)
+        _display_link_results()
+        if cancel_flag:
+            progress_status_label.config(text="Đã hủy khi đang upload ảnh Drive.")
+            messagebox.showwarning("Đã hủy", "Quá trình upload ảnh Drive đã bị hủy.")
+        elif errors:
+            progress_status_label.config(text="Upload ảnh Drive hoàn tất nhưng có app bị lỗi.")
+            messagebox.showwarning(
+                "Upload ảnh Drive",
+                f"Đã chép {copied_file_count} ảnh.\n\n"
+                "Các app chưa hoàn tất:\n- " + "\n- ".join(errors),
+            )
+        else:
+            progress_status_label.config(text="Upload ảnh Drive hoàn tất!")
+            messagebox.showinfo(
+                "Upload ảnh Drive thành công",
+                f"Đã chép {len(image_items)} ảnh vào {len(selected_apps)} app, "
+                "đúng thư mục YYMM/YYMMDD.",
+            )
+        drive_import_status_var.set(
+            f"Đã upload {len(image_items)} ảnh Drive vào đúng app đã chọn."
+        )
+        drive_image_downloads = []
+    except Exception as exc:
+        progress_status_label.config(text="Upload ảnh Drive chưa thực hiện.")
+        messagebox.showerror("Upload ảnh Drive", str(exc))
+    finally:
+        set_ui_for_processing(False)
+
+
+def upload_local_images_only():
+    global internal_unc_links, internal_video_links, internal_image_links
+    global internal_thumbnail_links, cancel_flag
+    cancel_flag = False
+    internal_unc_links = []
+    internal_video_links = []
+    internal_image_links = []
+    internal_thumbnail_links = []
+    clear_link_widgets()
+    set_ui_for_processing(True)
+    try:
+        target_snapshot = capture_selected_app_targets(confirm_upload=True)
+        if target_snapshot is None:
+            return
+        selected_apps, app_targets = target_snapshot
         configured_folder = local_image_input_var.get().strip()
         local_image_folders, image_items = refresh_local_image_assets()
         if not local_image_folders:
@@ -1184,33 +1631,11 @@ def upload_local_images_only():
                 "Định dạng: PNG, JPG, JPEG, WEBP, GIF, BMP, TIF, TIFF."
             )
 
-        selected_apps = get_selected_apps()
-        if not selected_apps:
-            raise RuntimeError("Chưa chọn ứng dụng đích.")
-
-        errors = []
-        copied_file_count = 0
-        for app_idx, tag in enumerate(selected_apps, start=1):
-            app_cfg = custom_links.get(tag, {})
-            image_dest_root = (app_cfg.get("image_folder") or "").strip()
-            progress_status_label.config(
-                text=f"Upload ảnh [{app_idx}/{len(selected_apps)}] {tag}..."
-            )
-            root.update_idletasks()
-            if not image_dest_root:
-                errors.append(f"{tag}: chưa có đường dẫn Drive local Image")
-                continue
-            try:
-                copied_image_dirs, copied_images = copy_image_assets(
-                    image_items,
-                    image_dest_root,
-                )
-                copied_file_count += len(copied_images)
-                for destination_dir in copied_image_dirs:
-                    if destination_dir not in internal_image_links:
-                        internal_image_links.append(destination_dir)
-            except Exception as exc:
-                errors.append(f"{tag}: {exc}")
+        copied_file_count, errors = copy_image_items_to_apps(
+            image_items,
+            selected_apps,
+            app_targets=app_targets,
+        )
 
         internal_unc_links = list(internal_image_links)
         _display_link_results()
@@ -1240,83 +1665,138 @@ def upload_local_images_only():
         set_ui_for_processing(False)
 
 
-def _main_workflow_worker():
-    global internal_unc_links, internal_video_links, internal_image_links, cancel_flag, drive_image_downloads
+def _main_workflow_worker(target_snapshot=None):
+    global internal_unc_links, internal_video_links, internal_image_links
+    global internal_thumbnail_links, cancel_flag, drive_image_downloads
     cancel_flag = False
     internal_unc_links = []
     internal_video_links = []
     internal_image_links = []
-    drive_image_downloads = []
+    internal_thumbnail_links = []
+    pending_drive_images = list(drive_image_downloads)
     clear_link_widgets()
     set_ui_for_processing(True)
-
-    progress_status_label.config(text="Đang resize video...")
-    if not process_videos_func():
-        if cancel_flag:
-            progress_status_label.config(text="Đã hủy!")
-            messagebox.showwarning("Đã hủy", "Quá trình đã bị hủy.")
-        set_ui_for_processing(False)
-        return
-
-    selected_apps = get_selected_apps()
-    if not selected_apps:
-        messagebox.showerror("Ứng dụng", "Chưa chọn ứng dụng.")
-        set_ui_for_processing(False)
-        return
-
-    src_folder = output_var.get()
-    subfolders_to_copy, skipped_theme_uploads = _theme_folders_ready_for_upload(
-        src_folder, _current_output_subfolders(src_folder)
-    )
-    if skipped_theme_uploads:
-        skipped_names = ", ".join(
-            f"{os.path.basename(folder)} ({count}/5)"
-            for folder, count in skipped_theme_uploads
-        )
+    try:
+        target_snapshot = target_snapshot or capture_selected_app_targets(confirm_upload=True)
+        if target_snapshot is None:
+            return
+        selected_apps, app_targets = target_snapshot
         progress_status_label.config(
-            text=f"Bỏ qua theme chưa đủ 5 video: {skipped_names}"
+            text="Đã khóa app đích: " + ", ".join(selected_apps)
         )
+        root.update()
+        progress_status_label.config(text="Đang resize video...")
+        if not process_videos_func():
+            if cancel_flag:
+                progress_status_label.config(text="Đã hủy!")
+                messagebox.showwarning("Đã hủy", "Quá trình đã bị hủy.")
+            return
 
-    for app_idx, tag in enumerate(selected_apps):
+        src_folder = output_var.get()
+        subfolders_to_copy, skipped_theme_uploads = _theme_folders_ready_for_upload(
+            src_folder, _current_output_subfolders(src_folder)
+        )
+        if not subfolders_to_copy and not skipped_theme_uploads:
+            messagebox.showerror(
+                "Drive local - Video",
+                "Không tìm thấy folder output vừa render để chép sang ứng dụng.",
+            )
+            progress_status_label.config(text="Không tìm thấy output để upload.")
+            return
+
+        thumbnail_files = thumbnail_files_for_output_folders(subfolders_to_copy)
+        copy_errors = []
+        for app_idx, tag in enumerate(selected_apps):
+            if cancel_flag:
+                break
+            app_cfg = app_targets.get(tag, {})
+            video_dest_root = (app_cfg.get("video_folder") or app_cfg.get("folder") or "").strip()
+            thumbnail_dest_root = thumbnail_folder_from_config(app_cfg)
+
+            progress_status_label.config(
+                text=f"Ứng dụng [{app_idx+1}/{len(selected_apps)}] {tag}: Đang chép video và thumbnail..."
+            )
+            root.update()
+            if not video_dest_root:
+                copy_errors.append(f"{tag}: chưa có đường dẫn Drive local Video")
+            else:
+                try:
+                    for source_path in subfolders_to_copy:
+                        rel_path = os.path.relpath(source_path, src_folder)
+                        destination_path = os.path.join(video_dest_root, rel_path)
+                        os.makedirs(os.path.dirname(destination_path), exist_ok=True)
+                        shutil.copytree(source_path, destination_path, dirs_exist_ok=True)
+                        if destination_path not in internal_video_links:
+                            internal_video_links.append(destination_path)
+                except Exception as exc:
+                    copy_errors.append(f"{tag} - Video: {exc}")
+
+            if thumbnail_files and not thumbnail_dest_root:
+                copy_errors.append(f"{tag}: chưa có đường dẫn Drive local Thumbnail")
+            elif thumbnail_files:
+                try:
+                    copied_thumbnails = copy_files_flat(
+                        thumbnail_files,
+                        thumbnail_dest_root,
+                    )
+                    if copied_thumbnails and thumbnail_dest_root not in internal_thumbnail_links:
+                        internal_thumbnail_links.append(thumbnail_dest_root)
+                except Exception as exc:
+                    copy_errors.append(f"{tag} - Thumbnail: {exc}")
+
+        copied_drive_image_count = 0
+        if pending_drive_images and not cancel_flag:
+            copied_drive_image_count, image_copy_errors = copy_image_items_to_apps(
+                pending_drive_images,
+                selected_apps,
+                "Upload ảnh Drive",
+                app_targets,
+            )
+            copy_errors.extend(image_copy_errors)
+            drive_image_downloads = []
+
+        internal_unc_links = list(dict.fromkeys(
+            internal_video_links + internal_thumbnail_links + internal_image_links
+        ))
+        _display_link_results()
+
         if cancel_flag:
-            break
-        app_cfg = custom_links.get(tag, {})
-        video_dest_root = (app_cfg.get("video_folder") or app_cfg.get("folder") or "").strip()
+            progress_status_label.config(text="Đã hủy khi đang chép video.")
+            messagebox.showwarning("Đã hủy", "Quá trình chép video đã bị hủy.")
+            return
 
-        progress_status_label.config(text=f"Ứng dụng [{app_idx+1}/{len(selected_apps)}] {tag}: Đang chép vào Drive local...")
-        root.update_idletasks()
-        try:
-            if video_dest_root and subfolders_to_copy:
-                for source_path in subfolders_to_copy:
-                    rel_path = os.path.relpath(source_path, src_folder)
-                    destination_path = os.path.join(video_dest_root, rel_path)
-                    os.makedirs(os.path.dirname(destination_path), exist_ok=True)
-                    shutil.copytree(source_path, destination_path, dirs_exist_ok=True)
-                    if destination_path not in internal_video_links:
-                        internal_video_links.append(destination_path)
-        except Exception as e:
-            messagebox.showerror("Drive local - Video", f"[{tag}] Không thể chép video:\n{e}")
+        detail_sections = []
+        if copy_errors:
+            detail_sections.append("Các app chưa hoàn tất:\n- " + "\n- ".join(copy_errors))
+        if skipped_theme_uploads:
+            skipped_names = "\n".join(
+                f"- {os.path.basename(folder)}: {count}/5 video"
+                for folder, count in skipped_theme_uploads
+            )
+            detail_sections.append(
+                "Các theme dưới 5 video chưa được chép lên Drive local:\n" + skipped_names
+            )
 
-    internal_unc_links = list(dict.fromkeys(internal_video_links))
-
-    _display_link_results()
-    set_ui_for_processing(False)
-    if skipped_theme_uploads:
-        skipped_names = "\n".join(
-            f"- {os.path.basename(folder)}: {count}/5 video"
-            for folder, count in skipped_theme_uploads
-        )
-        progress_status_label.config(text="Hoàn tất. Đã bỏ qua theme chưa đủ 5 video.")
-        messagebox.showinfo(
-            "Hoàn tất",
-            f"Các theme dưới 5 video chưa được chép lên Drive local:\n{skipped_names}"
-        )
-    else:
-        progress_status_label.config(text="Hoàn tất!")
-        messagebox.showinfo(
-            "Thành công",
-            "Quy trình resize video đã hoàn tất."
-        )
+        if detail_sections:
+            progress_status_label.config(text="Hoàn tất nhưng có mục chưa được chép.")
+            messagebox.showwarning("Hoàn tất có cảnh báo", "\n\n".join(detail_sections))
+        else:
+            progress_status_label.config(text="Hoàn tất!")
+            messagebox.showinfo(
+                "Thành công",
+                f"Đã resize, tạo {len(thumbnail_files)} thumbnail"
+                + (
+                    f", upload {copied_drive_image_count} ảnh Image Ads"
+                    if pending_drive_images
+                    else ""
+                )
+                + " và chép vào đúng app đã chọn.",
+            )
+    except Exception as exc:
+        progress_status_label.config(text="Quy trình video bị lỗi.")
+        messagebox.showerror("Quy trình video", str(exc))
+    finally:
+        set_ui_for_processing(False)
 
 
 
@@ -1453,7 +1933,7 @@ def open_task_selector_popup():
     ttk.Button(btn_frame, text="Chọn", command=on_select).pack(side="right", padx=5)
     ttk.Button(btn_frame, text="Hủy", command=win.destroy).pack(side="right")
     
-    threading.Thread(target=_fetch_and_populate_tasks, daemon=True).start()
+    _fetch_and_populate_tasks()
 
 def inspect_task_fields_popup():
     pat = main_asana_pat_var.get().strip()
@@ -1584,8 +2064,12 @@ drive_auto_rename_var = tk.BooleanVar(value=False)
 drive_oauth_client_var = tk.StringVar()
 local_image_input_var = tk.StringVar()
 drive_auth_status_var = tk.StringVar(value="Drive auth: Chưa có oauth_client.json")
-drive_import_status_var = tk.StringVar(value="Dán link Drive video rồi chọn tải về hoặc tải và resize.")
-image_upload_status_var = tk.StringVar(value="Ảnh giữ nguyên kích thước, tên và cấu trúc folder.")
+drive_import_status_var = tk.StringVar(
+    value="Dán link Drive video/ảnh; ảnh Image Ads sẽ upload vào đúng app đã chọn."
+)
+image_upload_status_var = tk.StringVar(
+    value="Image Ads giữ nguyên file và tự xếp vào YYMM/YYMMDD."
+)
 output_naming_mode_var = tk.StringVar(value="OS")
 w2w_flow_name_var = tk.StringVar()
 
@@ -1621,6 +2105,11 @@ local_image_input_var.set(config.get("local_image_input_folder", ""))
 output_naming_mode_var.set(str(config.get("output_naming_mode", "OS")).strip().upper() or "OS")
 w2w_flow_name_var.set(config.get("w2w_flow_name", ""))
 _selected_app_set.update(config.get("selected_apps", []))
+_selected_app_set.intersection_update(custom_links.keys())
+if not _selected_app_set and move_custom_link_var.get() in custom_links:
+    _selected_app_set.add(move_custom_link_var.get())
+if _selected_app_set:
+    move_custom_link_var.set(sorted(_selected_app_set)[0])
 
 refresh_drive_auth_status_text()
 
@@ -1651,7 +2140,7 @@ right_col.columnconfigure(0, weight=1)
 right_col.rowconfigure(0, weight=1)
 
 # LEFT COLUMN
-f1 = ttk.LabelFrame(left_col, text="1. Nguồn video Drive và thư mục đầu ra", padding=12)
+f1 = ttk.LabelFrame(left_col, text="1. Nguồn Google Drive và thư mục đầu ra", padding=12)
 f1.grid(row=0,column=0,sticky="nsew",pady=(0,6))
 f1.columnconfigure(0, weight=1); f1.columnconfigure(1, weight=0)
 f1.rowconfigure(3, weight=0, minsize=0)
@@ -1677,10 +2166,10 @@ input_listbox.grid_remove()
 scroll1.grid_remove()
 btns.grid_remove()
 
-drive_box = ttk.LabelFrame(f1, text="Nguồn video Google Drive", padding=10)
+drive_box = ttk.LabelFrame(f1, text="Nguồn Google Drive - Video / Image Ads", padding=10)
 drive_box.grid(row=0, column=0, columnspan=2, sticky="ew")
 drive_box.columnconfigure(0, weight=1)
-ttk.Label(drive_box, text="Link Google Drive video:").grid(row=0, column=0, columnspan=4, sticky="w")
+ttk.Label(drive_box, text="Link file hoặc folder Google Drive:").grid(row=0, column=0, columnspan=4, sticky="w")
 drive_links_text = tk.Text(drive_box, height=2, wrap="none", font=("Segoe UI", 9),
                            bg="#f1f4fb", fg="#171b24", insertbackground="#171b24",
                            highlightthickness=1, highlightbackground="#d7deea", relief="flat")
@@ -1698,7 +2187,7 @@ ttk.Button(
 ttk.Button(
     drive_oauth_row,
     text="Đăng nhập Google",
-    command=lambda: threading.Thread(target=drive_oauth_login_worker, daemon=True).start()
+    command=drive_oauth_login_worker,
 ).grid(row=0, column=3, padx=(4,4))
 ttk.Button(drive_oauth_row, text="Đăng xuất", command=drive_oauth_logout).grid(row=0, column=4)
 ttk.Label(drive_oauth_row, textvariable=drive_auth_status_var, foreground="#2563eb").grid(
@@ -1715,9 +2204,18 @@ drive_btns = ttk.Frame(drive_box)
 drive_btns.grid(row=4, column=0, columnspan=4, sticky="ew", pady=(6,0))
 for button_column in range(2):
     drive_btns.columnconfigure(button_column, weight=1)
-drive_download_btn = ttk.Button(drive_btns, text="Chỉ tải video", command=lambda: threading.Thread(target=lambda: download_drive_links(False, True), daemon=True).start())
+drive_download_btn = ttk.Button(
+    drive_btns,
+    text="Chỉ tải file",
+    command=lambda: download_drive_links(False, True),
+)
 drive_download_btn.grid(row=0, column=0, sticky="ew", padx=(0,2))
-drive_download_run_btn = ttk.Button(drive_btns, text="Tải và resize video", style="Primary.TButton", command=lambda: threading.Thread(target=lambda: download_drive_links(True), daemon=True).start())
+drive_download_run_btn = ttk.Button(
+    drive_btns,
+    text="Tải và xử lý",
+    style="Primary.TButton",
+    command=lambda: download_drive_links(True),
+)
 drive_download_run_btn.grid(row=0, column=1, sticky="ew", padx=(2,0))
 drive_review_btn = ttk.Button(drive_box, text="Rà tên video Drive", state="disabled",
                                command=lambda: open_drive_asset_editor(False))
@@ -1740,7 +2238,11 @@ suggest_out_btn = ttk.Button(out, text="Tạo mới", command=suggest_output)
 suggest_out_btn.grid(row=0,column=2,padx=4)
 ttk.Button(out, text="Chọn...", command=lambda: output_var.set(filedialog.askdirectory() or output_var.get())).grid(row=0,column=3)
 
-image_upload_box = ttk.LabelFrame(left_col, text="3. Upload ảnh local (không resize)", padding=10)
+image_upload_box = ttk.LabelFrame(
+    left_col,
+    text="3. Upload Image Ads local (không resize)",
+    padding=10,
+)
 image_upload_box.grid(row=2, column=0, sticky="ew", pady=6)
 image_upload_box.columnconfigure(1, weight=1)
 ttk.Label(image_upload_box, text="Folder ảnh:").grid(row=0, column=0, sticky="w")
@@ -1760,7 +2262,7 @@ upload_image_btn = ttk.Button(
     image_upload_box,
     text="UPLOAD ẢNH",
     style="Image.TButton",
-    command=lambda: threading.Thread(target=upload_local_images_only, daemon=True).start(),
+    command=upload_local_images_only,
 )
 upload_image_btn.grid(row=0, column=3, sticky="ew")
 ttk.Label(
@@ -1821,10 +2323,20 @@ search_row = ttk.Frame(f6); search_row.grid(row=1, column=0, sticky="ew", pady=(
 search_row.columnconfigure(1, weight=1)
 app_search_var = tk.StringVar()
 ttk.Label(search_row, text="Tìm app:").grid(row=0, column=0, sticky="w")
-ttk.Entry(search_row, textvariable=app_search_var).grid(row=0, column=1, sticky="ew", padx=4)
-ttk.Button(search_row, text="Chọn hết", command=lambda: _select_all_visible()).grid(row=0, column=2, padx=2)
-ttk.Button(search_row, text="Bỏ hết", command=lambda: _deselect_all()).grid(row=0, column=3, padx=2)
-ttk.Button(search_row, text="Quản lý...", command=lambda: open_custom_links_manager()).grid(row=0, column=4, padx=(2,0))
+app_search_entry = ttk.Entry(search_row, textvariable=app_search_var)
+app_search_entry.grid(row=0, column=1, sticky="ew", padx=4)
+select_all_apps_btn = ttk.Button(search_row, text="Chọn hết", command=lambda: _select_all_visible())
+select_all_apps_btn.grid(row=0, column=2, padx=2)
+deselect_all_apps_btn = ttk.Button(search_row, text="Bỏ hết", command=lambda: _deselect_all())
+deselect_all_apps_btn.grid(row=0, column=3, padx=2)
+manage_apps_btn = ttk.Button(search_row, text="Quản lý...", command=lambda: open_custom_links_manager())
+manage_apps_btn.grid(row=0, column=4, padx=(2,0))
+_selection_controls.extend([
+    app_search_entry,
+    select_all_apps_btn,
+    deselect_all_apps_btn,
+    manage_apps_btn,
+])
 
 # App checkbox list
 app_list_frame = ttk.Frame(f6)
@@ -1853,6 +2365,7 @@ app_canvas.bind("<Leave>", lambda e: app_canvas.unbind_all("<MouseWheel>"))
 def _refresh_app_list(*_):
     for w in app_inner_frame.winfo_children(): w.destroy()
     _app_check_vars.clear()
+    _app_check_widgets.clear()
     query = app_search_var.get().lower().strip()
     all_keys = sorted(custom_links.keys())
     # Sort: selected first, then pinned, then others
@@ -1867,6 +2380,9 @@ def _refresh_app_list(*_):
         prefix = "✔ " if key in _selected_app_set else ("⭐ " if custom_links.get(key,{}).get("pinned") else "")
         cb = ttk.Checkbutton(app_inner_frame, text=f"{prefix}{key}", variable=var,
                              command=lambda k=key, v=var: _on_app_toggle(k, v))
+        if _ui_processing:
+            cb.config(state=tk.DISABLED)
+        _app_check_widgets[key] = cb
         cb.pack(anchor="w", padx=2, pady=0, ipady=0)
     # Force update scrollregion
     app_inner_frame.update_idletasks()
@@ -1875,6 +2391,7 @@ def _refresh_app_list(*_):
 def _on_app_toggle(key, var):
     if var.get(): _selected_app_set.add(key)
     else: _selected_app_set.discard(key)
+    move_custom_link_var.set(sorted(_selected_app_set)[0] if _selected_app_set else "")
     _refresh_tag_chips()
     _refresh_app_list()
     update_summary()
@@ -1884,6 +2401,7 @@ def _select_all_visible():
     for key, var in _app_check_vars.items():
         _selected_app_set.add(key)
         var.set(True)
+    move_custom_link_var.set(sorted(_selected_app_set)[0] if _selected_app_set else "")
     _refresh_tag_chips()
     _refresh_app_list()
     update_summary()
@@ -1891,6 +2409,7 @@ def _select_all_visible():
 
 def _deselect_all():
     _selected_app_set.clear()
+    move_custom_link_var.set("")
     for var in _app_check_vars.values(): var.set(False)
     _refresh_tag_chips()
     _refresh_app_list()
@@ -1937,7 +2456,7 @@ copy_all_unc_btn.config(command=lambda: copy_to_clipboard("\n".join(internal_unc
 save_btn = ttk.Button(ctrl, text="Lưu cài đặt", command=lambda: save_all_settings())
 save_btn.grid(row=0, column=1, sticky="ew", padx=2)
 process_btn = ttk.Button(ctrl, text="RESIZE", style="Primary.TButton",
-                         command=lambda: threading.Thread(target=_main_workflow_worker, daemon=True).start())
+                         command=_main_workflow_worker)
 process_btn.grid(row=0, column=2, sticky="ew", padx=2)
 cancel_btn = ttk.Button(ctrl, text="Hủy", style="Danger.TButton", state="disabled",
                         command=lambda: globals().__setitem__('cancel_flag', True))
@@ -2008,7 +2527,7 @@ def refresh_input_listbox():
 
 # ---------- APP MANAGER ----------
 def open_custom_links_manager():
-    win = tk.Toplevel(root); win.title("Quản lý App (Drive local)"); win.geometry("920x380"); win.transient(root); win.grab_set()
+    win = tk.Toplevel(root); win.title("Quản lý App (Drive local)"); win.geometry("920x430"); win.transient(root); win.grab_set()
     left = ttk.Frame(win, padding=8); left.grid(row=0, column=0, sticky="ns")
     right = ttk.Frame(win, padding=8); right.grid(row=0, column=1, sticky="nsew"); right.columnconfigure(1, weight=1)
 
@@ -2026,8 +2545,18 @@ def open_custom_links_manager():
     image_folder = tk.StringVar(); ttk.Entry(right, textvariable=image_folder).grid(row=2, column=1, sticky="ew", padx=4)
     ttk.Button(right, text="Chọn…", command=lambda: image_folder.set(filedialog.askdirectory() or image_folder.get())).grid(row=2, column=2)
 
+    ttk.Label(right, text="Drive local Thumbnail:").grid(row=3, column=0, sticky="e", pady=3)
+    thumbnail_folder = tk.StringVar(); ttk.Entry(right, textvariable=thumbnail_folder).grid(row=3, column=1, sticky="ew", padx=4)
+    ttk.Button(
+        right,
+        text="Chọn…",
+        command=lambda: thumbnail_folder.set(
+            filedialog.askdirectory() or thumbnail_folder.get()
+        ),
+    ).grid(row=3, column=2)
+
     pin_var = tk.BooleanVar()
-    ttk.Checkbutton(right, text="⭐ Ghim App", variable=pin_var).grid(row=3, column=1, sticky="w", pady=6)
+    ttk.Checkbutton(right, text="⭐ Ghim App", variable=pin_var).grid(row=4, column=1, sticky="w", pady=6)
 
     def refresh():
         current = lst.get(lst.curselection()) if lst.curselection() else None
@@ -2042,28 +2571,50 @@ def open_custom_links_manager():
 
     def on_sel(evt=None):
         if not lst.curselection():
-            name.set(""); video_folder.set(""); image_folder.set(""); pin_var.set(False); return
+            name.set(""); video_folder.set(""); image_folder.set(""); thumbnail_folder.set(""); pin_var.set(False); return
         k = lst.get(lst.curselection()); d = custom_links.get(k,{})
         name.set(k)
         video_folder.set(d.get("video_folder") or d.get("folder", ""))
         image_folder.set(d.get("image_folder", ""))
+        thumbnail_folder.set(thumbnail_folder_from_config(d))
         pin_var.set(d.get("pinned", False))
 
     def save():
         new_key = name.get().strip()
         if not new_key: return
         original_key = lst.get(lst.curselection()) if lst.curselection() else None
+        original_was_selected = original_key in _selected_app_set
         if original_key and original_key != new_key and original_key in custom_links:
             del custom_links[original_key]
+            _selected_app_set.discard(original_key)
         video_path = video_folder.get().strip()
+        thumbnail_path = thumbnail_folder.get().strip() or thumbnail_folder_from_config({
+            "video_folder": video_path,
+        })
+        if thumbnail_path:
+            try:
+                os.makedirs(thumbnail_path, exist_ok=True)
+            except OSError as exc:
+                messagebox.showerror(
+                    "Thumbnail",
+                    f"Không tạo được folder Thumbnail:\n{thumbnail_path}\n\n{exc}",
+                    parent=win,
+                )
+                return
         custom_links[new_key] = {
             "folder": video_path,
             "video_folder": video_path,
             "image_folder": image_folder.get().strip(),
+            "thumbnail_folder": thumbnail_path,
             "pinned": pin_var.get(),
         }
         save_custom_links()
+        if original_was_selected:
+            _selected_app_set.add(new_key)
         move_custom_link_var.set(new_key)
+        _refresh_app_list()
+        _refresh_tag_chips()
+        update_summary()
         refresh()
         try:
             all_keys = list(move_custom_link_combobox['values'])
@@ -2080,7 +2631,14 @@ def open_custom_links_manager():
         if not lst.curselection(): return
         k = lst.get(lst.curselection())
         if messagebox.askyesno("Xoá", f"Xoá app '{k}'?", parent=win):
-            custom_links.pop(k, None); save_custom_links(); refresh(); name.set(""); video_folder.set(""); image_folder.set(""); pin_var.set(False); mark_dirty()
+            custom_links.pop(k, None)
+            _selected_app_set.discard(k)
+            move_custom_link_var.set(sorted(_selected_app_set)[0] if _selected_app_set else "")
+            save_custom_links()
+            _refresh_app_list()
+            _refresh_tag_chips()
+            update_summary()
+            refresh(); name.set(""); video_folder.set(""); image_folder.set(""); thumbnail_folder.set(""); pin_var.set(False); mark_dirty()
 
     def duplicate():
         if not lst.curselection(): messagebox.showwarning("Chưa chọn", "Chọn App để nhân bản.", parent=win); return
@@ -2089,7 +2647,7 @@ def open_custom_links_manager():
         custom_links[new_key] = custom_links[original_key].copy()
         save_custom_links(); refresh(); mark_dirty()
 
-    btn_frame = ttk.Frame(right); btn_frame.grid(row=4, column=0, columnspan=3, pady=8, sticky="ew")
+    btn_frame = ttk.Frame(right); btn_frame.grid(row=5, column=0, columnspan=3, pady=8, sticky="ew")
     ttk.Button(btn_frame, text="Lưu / Cập nhật", command=save).pack(side="left", expand=True, fill="x", padx=2)
     ttk.Button(btn_frame, text="Nhân bản", command=duplicate).pack(side="left", expand=True, fill="x", padx=2)
     ttk.Button(btn_frame, text="Xoá", command=delete).pack(side="left", expand=True, fill="x", padx=2)

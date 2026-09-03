@@ -15,15 +15,25 @@ Source của tool resize video dùng Tkinter và PyInstaller.
 - `docs/slide_guide/guide.mjs`: source chỉnh sửa slide hướng dẫn sử dụng v20.
 - `docs/slide_guide/Huong_dan_AutoResizeTool_v20_20260810.pptx`: slide đã xuất.
 
-Mỗi ứng dụng có hai đích riêng: `video_folder` cho video đã resize và
-`image_folder` trỏ tới `Creative Ads/Image/Input`. Hai workflow chạy độc lập:
-video dùng nút `Tải và resize video`; ảnh dùng nút `UPLOAD ẢNH` trong khối riêng.
-Upload ảnh không cần link Drive, OAuth hoặc Output. Tool chép cả folder ảnh vào
-`Image/Input`, giữ nguyên tên và thư mục con, không resize và không áp dụng điều
-kiện tối thiểu 5 file.
+Mỗi ứng dụng có đích riêng cho video, ảnh và thumbnail. Ô link Google Drive nhận
+cả link file hoặc folder video/Image Ads; folder được quét cả thư mục con. Nút
+`Tải và xử lý` resize video, tự tạo thumbnail và upload ảnh Image Ads vào đúng
+app đang chọn. Ảnh được chép vào `Image/Input/YYMM/YYMMDD`, giữ nguyên tên
+folder nguồn và thư mục con, không resize và không áp dụng điều kiện tối thiểu
+5 file. Nút `UPLOAD ẢNH` trong khối riêng vẫn dùng cho folder ảnh local.
 
-Ví dụ folder nguồn `D:\241220_SK_apero` được chép thành
-`Creative Ads\Image\Input\241220_SK_apero`.
+Trước mỗi lượt resize/upload, tool hiển thị tên app cùng đường dẫn Video/Image
+để xác nhận. Lựa chọn này được khóa thành một snapshot cho tới khi lượt chạy
+hoàn tất; thay đổi giao diện hoặc cấu hình giữa chừng không thể đổi app đích.
+
+Khu vực `UPLOAD ẢNH` chỉ dành cho Image Ads. Sau khi resize video, tool tự trích
+frame đầu của từng video output thành JPG cùng tên và cùng kích thước, sau đó
+chép trực tiếp vào `Creative Ads/Thumbnail` của đúng các app đang chọn. Đường
+dẫn Thumbnail có thể chỉnh riêng trong Quản lý App và được tự suy ra từ folder
+Video nếu cấu hình cũ chưa có trường `thumbnail_folder`.
+
+Ví dụ upload ngày 25/08/2026, folder nguồn `D:\SK_apero` được chép thành
+`Creative Ads\Image\Input\2608\260825\SK_apero`.
 
 ## OAuth trên nhiều máy
 
@@ -43,6 +53,17 @@ token được lưu riêng tại `%LOCALAPPDATA%\AutoResizeTool\drive_oauth_toke
 python -m PyInstaller --noconfirm --clean AutoResizeTool.spec
 ```
 
-Thư mục app sau build phải có `AutoResizeTool.exe`, `_internal`, `config.json`,
-`custom_links.json`, `oauth_client.json` và `drive_downloads`. Bản đóng gói hiện
-tại là `AutoResizeTool_Video_ImageUpload_v20_20260810`.
+File spec lấy source và FFmpeg trực tiếp từ thư mục repository, không phụ thuộc
+đường dẫn cố định trên máy người build.
+
+## Test
+
+```powershell
+python -m unittest discover -v
+```
+
+Thư mục app sau build có `AutoResizeTool.exe` và `_internal`. Khi chạy lần đầu,
+app tự chép `config.json` và `custom_links.json` mẫu ra cạnh file EXE để người
+dùng có thể chỉnh sửa. Đặt `oauth_client.json` cạnh EXE nếu dùng Google Drive;
+`drive_downloads` sẽ được tạo tự động. Bản đóng gói hiện tại là
+`AutoResizeTool_Video_ImageUpload_v20_20260810`.

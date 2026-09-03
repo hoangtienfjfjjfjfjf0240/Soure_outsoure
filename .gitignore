@@ -3,6 +3,7 @@ build/
 dist/
 build_*/
 dist_*/
+.venv-build-macos/
 build_pyinstaller/
 outputs/
 docs/slide_guide/output/

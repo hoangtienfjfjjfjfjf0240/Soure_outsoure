@@ -9,7 +9,6 @@ import requests
 import time
 import re
 import ssl
-import tempfile
 from datetime import datetime, timedelta
 import tkinterdnd2 as dnd
 
@@ -40,6 +39,11 @@ from autoresize_tool.oauth import (
     load_token as load_oauth_token,
     make_session as make_oauth_session,
 )
+from autoresize_tool.platform_paths import (
+    application_data_dir,
+    configured_path_for_platform,
+    default_resize_output_root,
+)
 from autoresize_tool.storage import (
     load_json,
     next_available_path,
@@ -68,20 +72,41 @@ CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
 
 def app_base_dir():
     if getattr(sys, "frozen", False):
+        if sys.platform == "darwin":
+            data_dir = application_data_dir()
+            os.makedirs(data_dir, exist_ok=True)
+            return data_dir
         return os.path.dirname(sys.executable)
     return os.path.dirname(os.path.abspath(__file__))
 
 BASE_DIR = app_base_dir()
+RESOURCE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 CONFIG_FILE = os.path.join(BASE_DIR, "config.json")
 CUSTOM_LINKS_FILE = os.path.join(BASE_DIR, "custom_links.json")
+
+def mac_bundle_contents_dir():
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.dirname(sys.executable))
+    return ""
+
 
 def install_packaged_defaults():
     if not getattr(sys, "frozen", False):
         return
-    packaged_root = getattr(sys, "_MEIPASS", "")
+    packaged_roots = [RESOURCE_DIR]
+    contents_dir = mac_bundle_contents_dir()
+    if contents_dir:
+        packaged_roots.append(os.path.join(contents_dir, "Resources"))
     for filename in ("config.json", "custom_links.json"):
         destination = os.path.join(BASE_DIR, filename)
-        source = os.path.join(packaged_root, filename)
+        source = next(
+            (
+                os.path.join(root_dir, filename)
+                for root_dir in packaged_roots
+                if os.path.isfile(os.path.join(root_dir, filename))
+            ),
+            "",
+        )
         if os.path.exists(destination) or not os.path.isfile(source):
             continue
         try:
@@ -95,8 +120,7 @@ def configure_ssl_trust():
     try:
         import certifi
         certifi_bundle = certifi.where()
-        cache_root = os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()
-        cache_dir = os.path.join(cache_root, "AutoResizeTool")
+        cache_dir = application_data_dir()
         os.makedirs(cache_dir, exist_ok=True)
         bundle_path = os.path.join(cache_dir, "windows-ca-bundle.pem")
 
@@ -130,13 +154,22 @@ SSL_CA_BUNDLE = configure_ssl_trust()
 
 def bundled_exe(name):
     exe_name = f"{name}.exe" if os.name == "nt" else name
-    candidates = [
+    candidates = []
+    contents_dir = mac_bundle_contents_dir()
+    if contents_dir:
+        candidates.extend([
+            os.path.join(contents_dir, "Frameworks", "bin", exe_name),
+            os.path.join(contents_dir, "Resources", "bin", exe_name),
+            os.path.join(contents_dir, "MacOS", "bin", exe_name),
+        ])
+    candidates.extend([
+        os.path.join(RESOURCE_DIR, "bin", exe_name),
         os.path.join(BASE_DIR, "bin", exe_name),
         os.path.join(BASE_DIR, "_internal", "bin", exe_name),
         os.path.join(BASE_DIR, exe_name),
         exe_name,
         name,
-    ]
+    ])
     return next((p for p in candidates if os.path.isfile(p)), exe_name)
 
 FFMPEG_EXE = bundled_exe("ffmpeg")
@@ -155,8 +188,7 @@ def compact_error_text(text, limit=1800):
     return text[:limit] + "\n..."
 
 def app_cache_dir():
-    cache_root = os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()
-    cache_dir = os.path.join(cache_root, "AutoResizeTool")
+    cache_dir = application_data_dir()
     os.makedirs(cache_dir, exist_ok=True)
     return cache_dir
 
@@ -192,6 +224,14 @@ def load_config():
     # Defaults
     if "input_folders" not in config: config["input_folders"] = []
     if "output_folder" not in config: config["output_folder"] = ""
+    if sys.platform == "darwin":
+        configured_output = str(config.get("output_folder") or "").strip()
+        if not configured_output or re.match(r"^[A-Za-z]:[\\/]", configured_output):
+            config["output_folder"] = default_resize_output_root()
+        config["input_folders"] = [
+            configured_path_for_platform(path)
+            for path in config.get("input_folders", [])
+        ]
     if "mode" not in config: config["mode"] = "4_sizes"
     if "bg_style" not in config: config["bg_style"] = "color"
     if "color_color" not in config: config["color_color"] = "#FEFBE7"
@@ -210,6 +250,9 @@ def load_config():
     config["drive_download_root"] = os.path.abspath(drive_download_root)
     if "drive_auto_rename" not in config: config["drive_auto_rename"] = False
     if "local_image_input_folder" not in config: config["local_image_input_folder"] = ""
+    config["local_image_input_folder"] = configured_path_for_platform(
+        config.get("local_image_input_folder", "")
+    )
     config["drive_oauth_client_file"] = packaged_file(
         config.get("drive_oauth_client_file"), BASE_DIR, "oauth_client.json"
     )
@@ -233,6 +276,11 @@ def load_custom_links():
     custom_links = load_json(CUSTOM_LINKS_FILE, {})
     changed = False
     for app_config in custom_links.values():
+        if isinstance(app_config, dict) and sys.platform == "darwin":
+            for path_key_name in ("folder", "video_folder", "image_folder", "thumbnail_folder"):
+                app_config[path_key_name] = configured_path_for_platform(
+                    app_config.get(path_key_name, "")
+                )
         if not isinstance(app_config, dict) or app_config.get("thumbnail_folder"):
             continue
         thumbnail_folder = thumbnail_folder_from_config(app_config)
@@ -416,7 +464,16 @@ def make_drive_session(interactive_oauth=False):
         else config.get("drive_oauth_client_file", "")
     )
     oauth_path = packaged_file(configured_path, BASE_DIR, "oauth_client.json")
+    if not os.path.isfile(oauth_path) and sys.platform == "darwin" and getattr(sys, "frozen", False):
+        app_bundle = os.path.dirname(os.path.dirname(os.path.dirname(sys.executable)))
+        external_oauth = os.path.join(os.path.dirname(app_bundle), "oauth_client.json")
+        if os.path.isfile(external_oauth):
+            oauth_path = external_oauth
     if not os.path.isfile(oauth_path):
+        if sys.platform == "darwin":
+            raise RuntimeError(
+                "Không tìm thấy oauth_client.json. Hãy chọn file OAuth hoặc đặt file cạnh AutoResizeTool.app."
+            )
         raise RuntimeError(
             "Không tìm thấy oauth_client.json. Hãy đặt file này cùng thư mục với AutoResizeTool.exe."
         )
@@ -573,8 +630,7 @@ def resize_root_with_capacity(preferred_root, source_files, output_count):
     if free_space_for_path(preferred_root) >= required_free:
         return preferred_root
 
-    system_drive = os.environ.get("SystemDrive", "C:") + os.sep
-    fallback_root = os.path.join(system_drive, "AutoResizeOutput")
+    fallback_root = default_resize_output_root()
     if free_space_for_path(fallback_root) < required_free:
         raise RuntimeError(
             "Không còn đủ dung lượng để resize trên cả ổ Output đã chọn và ổ C."

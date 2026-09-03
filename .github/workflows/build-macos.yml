@@ -1,0 +1,47 @@
+name: Build macOS Apple Silicon
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "Resize_Ver5_Comment.pyw"
+      - "autoresize_tool/**"
+      - "AutoResizeTool_macOS.spec"
+      - "requirements.txt"
+      - "config.json"
+      - "custom_links.json"
+      - "scripts/build_macos.sh"
+      - ".github/workflows/build-macos.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-apple-silicon:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python arm64
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: arm64
+          cache: pip
+
+      - name: Install FFmpeg
+        run: brew install ffmpeg
+
+      - name: Build and verify app
+        run: bash scripts/build_macos.sh
+
+      - name: Upload macOS app
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoResizeTool-macOS-Apple-Silicon
+          path: dist/AutoResizeTool-macOS-Apple-Silicon.zip
+          if-no-files-found: error
+          retention-days: 30

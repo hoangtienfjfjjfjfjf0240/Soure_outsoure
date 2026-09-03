@@ -56,6 +56,29 @@ python -m PyInstaller --noconfirm --clean AutoResizeTool.spec
 File spec lấy source và FFmpeg trực tiếp từ thư mục repository, không phụ thuộc
 đường dẫn cố định trên máy người build.
 
+### macOS Apple Silicon (M1–M5)
+
+Bản macOS phải được build trên macOS ARM64; PyInstaller không hỗ trợ build chéo
+file `.app` từ Windows. Workflow `Build macOS Apple Silicon` dùng runner
+`macos-15` ARM64 để tạo artifact:
+
+`AutoResizeTool-macOS-Apple-Silicon.zip`
+
+Build trực tiếp trên Mac:
+
+```bash
+brew install python ffmpeg
+bash scripts/build_macos.sh
+```
+
+Config và token được lưu tại
+`~/Library/Application Support/AutoResizeTool`. Đặt `oauth_client.json` cạnh
+`AutoResizeTool.app` hoặc chọn file trong giao diện. Tool tự chuyển đường dẫn
+`G:\Shared drives\...` sang Google Drive for Desktop tại
+`~/Library/CloudStorage/GoogleDrive-*/Shared drives/...` khi ổ Drive đã mount.
+Nếu macOS báo ứng dụng từ nhà phát triển chưa xác định, nhấp phải ứng dụng,
+chọn **Open**, rồi xác nhận **Open** lần đầu.
+
 ## Test
 
 ```powershell

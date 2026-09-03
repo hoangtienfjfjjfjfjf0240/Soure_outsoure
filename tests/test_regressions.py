@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -14,6 +15,11 @@ from autoresize_tool.media import (
     thumbnail_folder_from_config,
 )
 from autoresize_tool.naming import asset_folder_name, initial_asset_metadata
+from autoresize_tool.platform_paths import (
+    application_data_dir,
+    configured_path_for_platform,
+    default_resize_output_root,
+)
 from autoresize_tool.storage import next_available_path
 from autoresize_tool.targets import build_app_target_snapshot
 from autoresize_tool.theme_rules import folders_ready_for_upload
@@ -117,8 +123,13 @@ class OutputPathTests(unittest.TestCase):
 
     def test_thumbnail_is_extracted_from_rendered_video(self):
         project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        ffmpeg = os.path.join(project_root, "bin", "ffmpeg.exe")
-        ffprobe = os.path.join(project_root, "bin", "ffprobe.exe")
+        if os.name == "nt":
+            ffmpeg = os.path.join(project_root, "bin", "ffmpeg.exe")
+            ffprobe = os.path.join(project_root, "bin", "ffprobe.exe")
+        else:
+            ffmpeg = shutil.which("ffmpeg")
+            ffprobe = shutil.which("ffprobe")
+        self.assertTrue(ffmpeg and ffprobe)
         with tempfile.TemporaryDirectory() as root:
             video = os.path.join(root, "sample_169.mp4")
             thumbnail = os.path.join(root, "sample_169.jpg")
@@ -216,6 +227,32 @@ class AppTargetTests(unittest.TestCase):
     def test_unknown_selected_app_is_rejected(self):
         with self.assertRaises(ValueError):
             build_app_target_snapshot({"App_A": {}}, ["Deleted_App"])
+
+
+class MacPathTests(unittest.TestCase):
+    def test_mac_application_data_uses_library(self):
+        self.assertEqual(
+            application_data_dir(platform="darwin", home="/Users/tester"),
+            "/Users/tester/Library/Application Support/AutoResizeTool",
+        )
+
+    def test_mac_output_uses_movies_folder(self):
+        self.assertEqual(
+            default_resize_output_root(platform="darwin", home="/Users/tester"),
+            "/Users/tester/Movies/AutoResizeTool/Output",
+        )
+
+    def test_windows_shared_drive_path_is_translated_on_mac(self):
+        translated = configured_path_for_platform(
+            r"G:\Shared drives\iKame Apps - Creative\App\Creative Ads\Video",
+            platform="darwin",
+            shared_drives_root="/Users/tester/Library/CloudStorage/GoogleDrive-user/Shared drives",
+        )
+        self.assertEqual(
+            translated,
+            "/Users/tester/Library/CloudStorage/GoogleDrive-user/Shared drives/"
+            "iKame Apps - Creative/App/Creative Ads/Video",
+        )
 
 
 if __name__ == "__main__":

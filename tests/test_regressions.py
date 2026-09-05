@@ -5,12 +5,19 @@ import tempfile
 import unittest
 from datetime import datetime
 
+from autoresize_tool.app_discovery import (
+    create_missing_standard_directories,
+    discover_apps,
+    merge_discovered_apps,
+    missing_standard_directories,
+)
 from autoresize_tool.media import (
     copy_files_flat,
     copy_image_assets,
     dated_upload_root,
     extract_video_thumbnail,
     image_asset_item,
+    inspect_local_image_assets,
     is_image_asset,
     thumbnail_folder_from_config,
 )
@@ -81,6 +88,35 @@ class OutputPathTests(unittest.TestCase):
         self.assertTrue(is_image_asset("creative.webp"))
         self.assertTrue(is_image_asset("asset-without-extension", "image/png"))
         self.assertFalse(is_image_asset("creative.mp4", "video/mp4"))
+        self.assertFalse(is_image_asset("animation.gif", "image/gif"))
+        self.assertFalse(is_image_asset("source.bmp", "image/bmp"))
+
+    def test_local_image_inspection_reports_unsupported_files(self):
+        with tempfile.TemporaryDirectory() as root:
+            source = os.path.join(root, "ImagePack")
+            nested = os.path.join(source, "Nested")
+            os.makedirs(nested)
+            for relative_path in (
+                "creative.PNG",
+                os.path.join("Nested", "notes.txt"),
+                "animation.gif",
+                "Thumbs.db",
+            ):
+                path = os.path.join(source, relative_path)
+                with open(path, "wb") as handle:
+                    handle.write(b"test")
+
+            image_items, skipped_files = inspect_local_image_assets([source])
+
+            self.assertEqual(len(image_items), 1)
+            self.assertEqual(
+                image_items[0]["destination_relative"],
+                os.path.join("ImagePack", "creative.PNG"),
+            )
+            self.assertEqual(
+                sorted(os.path.basename(path) for path in skipped_files),
+                ["animation.gif", "notes.txt"],
+            )
 
     def test_thumbnail_folder_is_derived_from_video_folder(self):
         video_folder = os.path.join("G:\\", "Apps", "Demo", "Creative Ads", "Video")
@@ -227,6 +263,70 @@ class AppTargetTests(unittest.TestCase):
     def test_unknown_selected_app_is_rejected(self):
         with self.assertRaises(ValueError):
             build_app_target_snapshot({"App_A": {}}, ["Deleted_App"])
+
+
+class AppDiscoveryTests(unittest.TestCase):
+    def test_discovery_adds_only_direct_apps_with_creative_ads(self):
+        with tempfile.TemporaryDirectory() as root:
+            app_root = os.path.join(root, "New_App")
+            os.makedirs(os.path.join(app_root, "Creative Ads"))
+            os.makedirs(os.path.join(root, "Tool"))
+            os.makedirs(os.path.join(app_root, "Nested_App", "Creative Ads"))
+
+            discovered = discover_apps(root)
+
+            self.assertEqual(list(discovered), ["New_App"])
+            self.assertEqual(
+                discovered["New_App"]["video_folder"],
+                os.path.join(app_root, "Creative Ads", "Video"),
+            )
+
+    def test_sync_preserves_manual_paths_and_adds_new_apps(self):
+        discovered = {
+            "Manual_App": {
+                "folder": "G:/Root/Manual_App/Creative Ads/Video",
+                "video_folder": "G:/Root/Manual_App/Creative Ads/Video",
+                "image_folder": "G:/Root/Manual_App/Creative Ads/Image/Input",
+                "pinned": False,
+                "sync_managed": True,
+            },
+            "New_App": {
+                "folder": "G:/Root/New_App/Creative Ads/Video",
+                "video_folder": "G:/Root/New_App/Creative Ads/Video",
+                "image_folder": "G:/Root/New_App/Creative Ads/Image/Input",
+                "pinned": False,
+                "sync_managed": True,
+            },
+        }
+        existing = {
+            "Manual_App": {
+                "video_folder": "D:/Custom/Video",
+                "image_folder": "D:/Custom/Image",
+                "pinned": True,
+                "sync_managed": False,
+            }
+        }
+
+        merged, added, updated = merge_discovered_apps(existing, discovered)
+
+        self.assertEqual(added, ["New_App"])
+        self.assertEqual(updated, ["Manual_App"])
+        self.assertEqual(merged["Manual_App"]["folder"], "D:/Custom/Video")
+        self.assertEqual(merged["Manual_App"]["video_folder"], "D:/Custom/Video")
+        self.assertEqual(merged["Manual_App"]["image_folder"], "D:/Custom/Image")
+        self.assertTrue(merged["Manual_App"]["pinned"])
+
+    def test_missing_standard_directories_are_created_inside_root(self):
+        with tempfile.TemporaryDirectory() as root:
+            app_root = os.path.join(root, "New_App")
+            os.makedirs(os.path.join(app_root, "Creative Ads"))
+            discovered = discover_apps(root)
+
+            self.assertEqual(len(missing_standard_directories(discovered)), 2)
+            created = create_missing_standard_directories(root, discovered)
+
+            self.assertEqual(len(created), 2)
+            self.assertEqual(missing_standard_directories(discovered), [])
 
 
 class MacPathTests(unittest.TestCase):

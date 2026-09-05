@@ -7,6 +7,7 @@ Source của tool resize video dùng Tkinter và PyInstaller.
 - `Resize_Ver5_Comment.pyw`: giao diện và điều phối workflow.
 - `autoresize_tool/naming.py`: phân tích và đặt tên asset OS/W2W/W2W Outsource.
 - `autoresize_tool/media.py`: nhận folder ảnh local và chép nguyên cấu trúc vào `Image/Input`.
+- `autoresize_tool/app_discovery.py`: quét app trực tiếp từ `Creative Asset - MKT`.
 - `autoresize_tool/theme_rules.py`: quy tắc chỉ chép theme có đủ 5 video.
 - `autoresize_tool/oauth.py`: đăng nhập Google Drive bằng OAuth.
 - `autoresize_tool/storage.py`: đọc và lưu JSON an toàn.
@@ -34,6 +35,24 @@ Video nếu cấu hình cũ chưa có trường `thumbnail_folder`.
 
 Ví dụ upload ngày 25/08/2026, folder nguồn `D:\SK_apero` được chép thành
 `Creative Ads\Image\Input\2608\260825\SK_apero`.
+
+Upload ảnh local chỉ nhận JPG, JPEG, PNG và WEBP. Trước khi chép, tool hiển thị
+số ảnh hợp lệ, số file bị bỏ qua, app và đường dẫn đích để xác nhận. File trùng
+tên không bị ghi đè mà được thêm `_2`, `_3`. Lịch sử được lưu tại
+`%LOCALAPPDATA%\AutoResizeTool\image_upload_history.jsonl`.
+
+## Đồng bộ app
+
+Khi cửa sổ đã hiển thị, tool quét nền các folder con trực tiếp của
+`Creative Asset - MKT`. Chỉ folder có sẵn `Creative Ads` mới được nhận là app.
+App mới được thêm tự động; đường dẫn đã sửa thủ công không bị ghi đè. Hai nút
+`Đồng bộ app` và `Tạo thư mục thiếu` cho phép quét lại hoặc tạo đúng hai đích
+chuẩn `Creative Ads/Video` và `Creative Ads/Image/Input`.
+
+Trên bản đóng gói, `config.json` và `custom_links.json` là cache riêng của từng
+người tại `%LOCALAPPDATA%\AutoResizeTool`. Vì vậy nhiều máy có thể mở cùng bản
+tool trên Shared Drive mà không cùng ghi một file cấu hình. Nếu Drive chưa sẵn
+sàng, tool tiếp tục dùng danh sách app đã cache gần nhất.
 
 ## OAuth trên nhiều máy
 
@@ -86,7 +105,7 @@ python -m unittest discover -v
 ```
 
 Thư mục app sau build có `AutoResizeTool.exe` và `_internal`. Khi chạy lần đầu,
-app tự chép `config.json` và `custom_links.json` mẫu ra cạnh file EXE để người
-dùng có thể chỉnh sửa. Đặt `oauth_client.json` cạnh EXE nếu dùng Google Drive;
+app tự chép `config.json` và `custom_links.json` mẫu vào thư mục dữ liệu local.
+Đặt `oauth_client.json` cạnh EXE nếu dùng Google Drive;
 `drive_downloads` sẽ được tạo tự động. Bản đóng gói hiện tại là
-`AutoResizeTool_Video_ImageUpload_v20_20260810`.
+`AutoResizeTool_AutoSync_ImageStandard_v22_20260905`.

@@ -26,6 +26,16 @@ def save_json_atomic(path, data):
             os.remove(temp_path)
 
 
+def append_json_line(path, data):
+    """Append one UTF-8 JSON record and flush it to disk."""
+    directory = os.path.dirname(os.path.abspath(path))
+    os.makedirs(directory, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(data, ensure_ascii=False) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
 def next_available_path(path):
     """Return a path that does not overwrite an existing file or directory."""
     if not os.path.exists(path):

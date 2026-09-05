@@ -7,9 +7,9 @@ from .naming import sanitize_filename
 from .storage import next_available_path
 
 
-IMAGE_EXTS = (
-    ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff",
-)
+IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
+IMAGE_MIME_TYPES = ("image/png", "image/jpeg", "image/webp")
+IGNORED_LOCAL_IMAGE_FILES = (".ds_store", "thumbs.db", "desktop.ini")
 
 
 def dated_upload_root(destination_root, now=None):
@@ -41,7 +41,10 @@ def thumbnail_folder_from_config(app_config):
 def is_image_asset(name, mime_type=""):
     lower_name = (name or "").lower()
     lower_mime = (mime_type or "").lower()
-    return lower_name.endswith(IMAGE_EXTS) or lower_mime.startswith("image/")
+    extension = os.path.splitext(lower_name)[1]
+    if extension:
+        return extension in IMAGE_EXTS
+    return lower_mime in IMAGE_MIME_TYPES
 
 
 def image_asset_item(source_path, source_name="", relative_directory=""):
@@ -55,8 +58,9 @@ def image_asset_item(source_path, source_name="", relative_directory=""):
     }
 
 
-def collect_local_image_assets(folder_paths):
+def inspect_local_image_assets(folder_paths):
     image_items = []
+    skipped_files = []
     for folder_path in folder_paths:
         source_root = os.path.abspath(folder_path)
         if not os.path.isdir(source_root):
@@ -66,6 +70,8 @@ def collect_local_image_assets(folder_paths):
             directory_names.sort(key=str.lower)
             for file_name in sorted(file_names, key=str.lower):
                 if not is_image_asset(file_name):
+                    if file_name.lower() not in IGNORED_LOCAL_IMAGE_FILES:
+                        skipped_files.append(os.path.join(current_root, file_name))
                     continue
                 source_path = os.path.join(current_root, file_name)
                 relative_path = os.path.relpath(source_path, source_root)
@@ -75,6 +81,11 @@ def collect_local_image_assets(folder_paths):
                     file_name,
                     os.path.dirname(destination_relative),
                 ))
+    return image_items, skipped_files
+
+
+def collect_local_image_assets(folder_paths):
+    image_items, _skipped_files = inspect_local_image_assets(folder_paths)
     return image_items
 
 

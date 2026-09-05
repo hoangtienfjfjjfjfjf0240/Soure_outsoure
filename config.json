@@ -12,6 +12,7 @@
   "drive_auto_rename": false,
   "drive_oauth_client_file": "oauth_client.json",
   "local_image_input_folder": "",
+  "app_discovery_root": "G:\\Shared drives\\iKame Apps - Creative\\Creative Asset - MKT",
   "output_naming_mode": "OS",
   "w2w_flow_name": ""
 }

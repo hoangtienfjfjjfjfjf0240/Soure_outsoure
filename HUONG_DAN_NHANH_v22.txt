@@ -1,0 +1,25 @@
+AUTO RESIZE TOOL - HUONG DAN NHANH V22
+
+DONG BO APP
+1. Tool tu quet nen thu muc Creative Asset - MKT sau khi cua so hien thi.
+2. Bam "Dong bo app" de quet lai ngay khi Drive co app moi.
+3. Chi folder cap dau co san "Creative Ads" moi duoc nhan la app.
+4. Bam "Tao thu muc thieu" de tao Creative Ads/Video va Creative Ads/Image/Input.
+5. Duong dan da sua thu cong trong Quan ly App khong bi dong bo ghi de.
+
+UPLOAD ANH LOCAL
+1. Chon dung app dich.
+2. Chon mot folder anh local trong khoi Upload Image Ads.
+3. Bam "UPLOAD ANH" va kiem tra bang xac nhan truoc khi chay.
+4. Tool chi nhan JPG, JPEG, PNG va WEBP; anh khong bi resize.
+5. Thu muc dich: Image/Input/YYMM/YYMMDD/<ten folder nguon>.
+6. Tool giu ten va folder con. File trung duoc them _2, _3, khong ghi de.
+
+NHIEU MAY
+- Config va danh sach app cache rieng tai %LOCALAPPDATA%\AutoResizeTool.
+- Neu Drive chua san sang, tool van hien danh sach app cache gan nhat.
+- oauth_client.json dat canh AutoResizeTool.exe.
+- Moi may dang nhap Google mot lan; token khong dung chung giua cac may.
+
+NHAT KY UPLOAD ANH
+%LOCALAPPDATA%\AutoResizeTool\image_upload_history.jsonl

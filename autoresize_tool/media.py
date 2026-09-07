@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import subprocess
 from datetime import datetime
@@ -10,6 +11,69 @@ from .storage import next_available_path
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 IMAGE_MIME_TYPES = ("image/png", "image/jpeg", "image/webp")
 IGNORED_LOCAL_IMAGE_FILES = (".ds_store", "thumbs.db", "desktop.ini")
+
+
+def is_dated_folder_name(name):
+    """Return True only for valid YYMM or YYMMDD folder names."""
+    value = str(name or "").strip()
+    if not re.fullmatch(r"\d{4}(?:\d{2})?", value):
+        return False
+    date_format = "%y%m" if len(value) == 4 else "%y%m%d"
+    try:
+        return datetime.strptime(value, date_format).strftime(date_format) == value
+    except ValueError:
+        return False
+
+
+def validate_image_items_for_upload(image_items):
+    """Reject source hierarchies that would nest old dates in a new date."""
+    dated_folders = set()
+    for item in image_items:
+        relative_path = _safe_destination_relative(item)
+        directory_parts = relative_path.replace("\\", "/").split("/")[:-1]
+        dated_folders.update(
+            part for part in directory_parts if is_dated_folder_name(part)
+        )
+    if dated_folders:
+        raise ValueError(
+            "Folder ảnh nguồn đang chứa folder ngày tháng: "
+            + ", ".join(sorted(dated_folders))
+            + ".\nHãy chọn trực tiếp folder Theme; tool sẽ tự tạo YYMM/YYMMDD mới."
+        )
+    return True
+
+
+def validate_image_source_folders(folder_paths):
+    """Validate a multi-theme selection before collecting its images."""
+    normalized = [os.path.abspath(path) for path in folder_paths]
+    theme_names = {}
+    for path in normalized:
+        theme_name = os.path.basename(os.path.normpath(path))
+        if is_dated_folder_name(theme_name):
+            raise ValueError(
+                f"'{theme_name}' là folder ngày tháng. "
+                "Hãy chọn trực tiếp một hoặc nhiều folder Theme."
+            )
+        name_key = os.path.normcase(theme_name)
+        if name_key in theme_names:
+            raise ValueError(
+                f"Hai folder Theme đang trùng tên '{theme_name}'. "
+                "Hãy đổi tên để tránh trộn ảnh."
+            )
+        theme_names[name_key] = path
+
+    for index, first in enumerate(normalized):
+        for second in normalized[index + 1:]:
+            try:
+                common = os.path.commonpath([first, second])
+            except ValueError:
+                continue
+            if common in (first, second):
+                raise ValueError(
+                    "Không chọn đồng thời folder cha và folder con. "
+                    "Hãy chỉ chọn các folder Theme ngang cấp."
+                )
+    return True
 
 
 def dated_upload_root(destination_root, now=None):
@@ -36,6 +100,22 @@ def thumbnail_folder_from_config(app_config):
         return ""
     creative_ads_folder = os.path.dirname(os.path.normpath(video_folder))
     return os.path.join(creative_ads_folder, "Thumbnail")
+
+
+def image_folder_from_config(app_config):
+    """Return the configured or conventional Image/Input folder for an app."""
+    configured = str((app_config or {}).get("image_folder") or "").strip()
+    if configured:
+        return configured
+    video_folder = str(
+        (app_config or {}).get("video_folder")
+        or (app_config or {}).get("folder")
+        or ""
+    ).strip()
+    if not video_folder:
+        return ""
+    creative_ads_folder = os.path.dirname(os.path.normpath(video_folder))
+    return os.path.join(creative_ads_folder, "Image", "Input")
 
 
 def is_image_asset(name, mime_type=""):
@@ -122,7 +202,13 @@ def copy_image_assets(image_items, destination_root):
         os.makedirs(destination_dir, exist_ok=True)
         if os.path.normcase(os.path.abspath(source_path)) != os.path.normcase(os.path.abspath(destination_path)):
             shutil.copy2(source_path, destination_path)
-        copied_root = os.path.join(destination_root, _safe_destination_relative(item).split(os.sep)[0])
+        safe_relative = _safe_destination_relative(item)
+        relative_parent = os.path.dirname(safe_relative)
+        copied_root = (
+            os.path.join(destination_root, safe_relative.split(os.sep)[0])
+            if relative_parent
+            else destination_root
+        )
         if copied_root not in copied_directories:
             copied_directories.append(copied_root)
         copied_files.append(destination_path)

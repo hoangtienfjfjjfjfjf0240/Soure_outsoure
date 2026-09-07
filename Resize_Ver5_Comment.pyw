@@ -41,8 +41,11 @@ from autoresize_tool.media import (
     extract_video_thumbnail,
     image_asset_item,
     inspect_local_image_assets,
+    image_folder_from_config,
     is_image_asset,
     thumbnail_folder_from_config,
+    validate_image_items_for_upload,
+    validate_image_source_folders,
 )
 from autoresize_tool.oauth import (
     clear_token as clear_oauth_token,
@@ -236,6 +239,8 @@ _selection_controls = []
 _ui_processing = False
 _app_sync_running = False
 _last_discovered_apps = {}
+_app_sync_after_id = None
+local_image_folders_selected = []
 
 # ----------------- LOAD/SAVE -----------------
 def load_config():
@@ -274,6 +279,14 @@ def load_config():
     config["local_image_input_folder"] = configured_path_for_platform(
         config.get("local_image_input_folder", "")
     )
+    configured_image_folders = config.get("local_image_input_folders")
+    if not isinstance(configured_image_folders, list):
+        configured_image_folders = [config["local_image_input_folder"]]
+    config["local_image_input_folders"] = [
+        configured_path_for_platform(path)
+        for path in configured_image_folders
+        if str(path or "").strip()
+    ]
     oauth_base_dir = INSTALL_DIR if getattr(sys, "frozen", False) else BASE_DIR
     config["drive_oauth_client_file"] = packaged_file(
         config.get("drive_oauth_client_file"), oauth_base_dir, "oauth_client.json"
@@ -291,7 +304,8 @@ def save_config_data(data):
         "input_folders", "output_folder", "mode", "bg_style", "color_color",
         "blur_value", "move_destination", "selected_apps", "user_email",
         "drive_download_root", "drive_auto_rename", "drive_oauth_client_file",
-        "local_image_input_folder", "output_naming_mode", "w2w_flow_name",
+        "local_image_input_folder", "local_image_input_folders",
+        "output_naming_mode", "w2w_flow_name",
         "app_discovery_root",
     }
     clean_data = {key: value for key, value in data.items() if key in allowed_keys}
@@ -381,7 +395,7 @@ def set_output_path_from_drop(event):
 def set_local_image_path_from_drop(event):
     paths = parse_drop_paths(event.data)
     if paths:
-        local_image_input_var.set(paths[0])
+        set_local_image_folders(paths)
 
 def extract_drive_id(link):
     link = (link or "").strip()
@@ -791,34 +805,75 @@ def drive_input_dirs_from_download(batch_dir, folder_roots, direct_file_count):
     return unique
 
 def selected_local_image_folders():
-    configured_folder = local_image_input_var.get().strip()
-    if not configured_folder:
-        return []
-    expanded = os.path.expandvars(os.path.expanduser(configured_folder))
-    candidates = [expanded]
-    if not os.path.isabs(expanded):
-        candidates = [
-            os.path.join(os.path.expanduser("~"), expanded),
-            os.path.join(BASE_DIR, expanded),
-            os.path.abspath(expanded),
-        ]
-    for candidate in candidates:
-        absolute_path = os.path.abspath(candidate)
-        if os.path.isdir(absolute_path):
-            if configured_folder != absolute_path:
-                local_image_input_var.set(absolute_path)
-            return [absolute_path]
-    return []
+    valid_folders = []
+    for configured_folder in local_image_folders_selected:
+        expanded = os.path.expandvars(os.path.expanduser(configured_folder))
+        absolute_path = os.path.abspath(expanded)
+        if os.path.isdir(absolute_path) and absolute_path not in valid_folders:
+            valid_folders.append(absolute_path)
+    return valid_folders
+
+
+def refresh_local_image_folder_list(mark_changed=False):
+    local_image_folder_listbox.delete(0, tk.END)
+    for folder in local_image_folders_selected:
+        local_image_folder_listbox.insert(tk.END, folder)
+    local_image_input_var.set(
+        local_image_folders_selected[0] if local_image_folders_selected else ""
+    )
+    image_upload_status_var.set(
+        f"Đã chọn {len(local_image_folders_selected)} folder Theme; "
+        "kéo-thả nhiều folder để thay danh sách."
+    )
+    if mark_changed:
+        mark_dirty()
+
+
+def set_local_image_folders(paths, append=False):
+    normalized = []
+    if append:
+        normalized.extend(local_image_folders_selected)
+    for path in paths:
+        absolute_path = os.path.abspath(os.path.expanduser(os.path.expandvars(path)))
+        if os.path.isdir(absolute_path) and absolute_path not in normalized:
+            normalized.append(absolute_path)
+    local_image_folders_selected[:] = normalized
+    refresh_local_image_folder_list(True)
+
+
+def add_local_image_folder_from_dialog():
+    selected = filedialog.askdirectory(title="Chọn thêm folder Theme")
+    if selected:
+        set_local_image_folders([selected], append=True)
+
+
+def remove_selected_local_image_folders():
+    selected_indexes = set(local_image_folder_listbox.curselection())
+    if not selected_indexes:
+        return
+    local_image_folders_selected[:] = [
+        folder for index, folder in enumerate(local_image_folders_selected)
+        if index not in selected_indexes
+    ]
+    refresh_local_image_folder_list(True)
+
+
+def clear_local_image_folders():
+    local_image_folders_selected.clear()
+    refresh_local_image_folder_list(True)
 
 
 def refresh_local_image_assets():
     folders = selected_local_image_folders()
+    validate_image_source_folders(folders)
     return folders, collect_local_image_assets(folders)
 
 
 def inspect_selected_local_image_assets():
     folders = selected_local_image_folders()
+    validate_image_source_folders(folders)
     image_items, skipped_files = inspect_local_image_assets(folders)
+    validate_image_items_for_upload(image_items)
     return folders, image_items, skipped_files
 
 
@@ -1225,11 +1280,14 @@ def capture_selected_app_targets(confirm_upload=False):
         for tag in selected_apps:
             app_cfg = app_targets[tag]
             video_root = (app_cfg.get("video_folder") or app_cfg.get("folder") or "").strip()
-            image_root = (app_cfg.get("image_folder") or "").strip()
+            image_root = image_folder_from_config(app_cfg)
+            dated_image_root = dated_upload_root(image_root) if image_root else ""
+            thumbnail_root = thumbnail_folder_from_config(app_cfg)
             target_lines.append(
                 f"• {tag}\n"
                 f"  Video: {video_root or '(chưa cấu hình)'}\n"
-                f"  Image: {image_root or '(chưa cấu hình)'}"
+                f"  Image Ads hôm nay: {dated_image_root or '(chưa cấu hình)'}\n"
+                f"  Thumbnail: {thumbnail_root or '(chưa cấu hình)'}"
             )
         confirmed = messagebox.askyesno(
             "Xác nhận đúng app upload",
@@ -1251,8 +1309,10 @@ def set_ui_for_processing(is_processing):
         process_btn, save_btn, paste_inputs_btn, suggest_out_btn,
         copy_all_unc_btn, drive_download_btn, drive_download_run_btn,
         upload_image_btn, local_image_browse_btn,
+        local_image_remove_btn, local_image_clear_btn,
     ]:
         btn.config(state=state)
+    local_image_folder_listbox.config(state=state)
     for control in _selection_controls:
         control.config(state=state)
     for checkbox in _app_check_widgets.values():
@@ -1610,13 +1670,15 @@ def copy_image_items_to_apps(
     progress_prefix="Upload ảnh",
     app_targets=None,
 ):
+    validate_image_items_for_upload(image_items)
     errors = []
     copied_file_count = 0
+    upload_timestamp = datetime.now()
     for app_idx, tag in enumerate(selected_apps, start=1):
         if cancel_flag:
             break
         app_cfg = (app_targets or custom_links).get(tag, {})
-        image_dest_root = (app_cfg.get("image_folder") or "").strip()
+        image_dest_root = image_folder_from_config(app_cfg)
         progress_status_label.config(
             text=f"{progress_prefix} [{app_idx}/{len(selected_apps)}] {tag}..."
         )
@@ -1625,7 +1687,7 @@ def copy_image_items_to_apps(
             errors.append(f"{tag}: chưa có đường dẫn Drive local Image")
             continue
         try:
-            dated_image_root = dated_upload_root(image_dest_root)
+            dated_image_root = dated_upload_root(image_dest_root, upload_timestamp)
             copied_image_dirs, copied_images = copy_image_assets(
                 image_items,
                 dated_image_root,
@@ -1783,7 +1845,6 @@ def upload_local_images_only():
         if target_snapshot is None:
             return
         selected_apps, app_targets = target_snapshot
-        configured_folder = local_image_input_var.get().strip()
         local_image_folders, image_items, skipped_files = inspect_selected_local_image_assets()
         if not local_image_folders:
             raise RuntimeError(
@@ -1831,16 +1892,15 @@ def upload_local_images_only():
                 "Các app chưa hoàn tất:\n- " + "\n- ".join(errors),
             )
         else:
-            source_name = os.path.basename(local_image_folders[0].rstrip("/\\"))
             progress_status_label.config(text="Upload ảnh hoàn tất!")
             messagebox.showinfo(
                 "Upload ảnh thành công",
-                f"Đã chép folder '{source_name}' với {len(image_items)} ảnh "
+                f"Đã chép {len(local_image_folders)} folder Theme với {len(image_items)} ảnh "
                 f"vào {len(selected_apps)} app.\n"
                 f"Đã bỏ qua {len(skipped_files)} file không đúng định dạng.",
             )
         image_upload_status_var.set(
-            f"Đã upload folder ảnh: {configured_folder or local_image_folders[0]}"
+            f"Đã upload {len(local_image_folders)} folder Theme, {len(image_items)} ảnh."
         )
     except Exception as exc:
         if local_image_folders and selected_apps and not history_recorded:
@@ -2264,7 +2324,7 @@ drive_import_status_var = tk.StringVar(
     value="Dán link Drive video/ảnh; ảnh Image Ads sẽ upload vào đúng app đã chọn."
 )
 image_upload_status_var = tk.StringVar(
-    value="Image Ads giữ nguyên file và tự xếp vào YYMM/YYMMDD."
+    value="Chọn folder Theme; tool giữ nguyên ảnh và tự tạo YYMM/YYMMDD."
 )
 app_sync_status_var = tk.StringVar(value="Danh sách app đang dùng dữ liệu cache local.")
 output_naming_mode_var = tk.StringVar(value="OS")
@@ -2302,6 +2362,11 @@ local_image_input_var.set(config.get("local_image_input_folder", ""))
 app_discovery_root_var.set(
     config.get("app_discovery_root", DEFAULT_APP_DISCOVERY_ROOT)
 )
+local_image_folders_selected[:] = [
+    os.path.abspath(path)
+    for path in config.get("local_image_input_folders", [])
+    if os.path.isdir(path)
+]
 output_naming_mode_var.set(str(config.get("output_naming_mode", "OS")).strip().upper() or "OS")
 w2w_flow_name_var.set(config.get("w2w_flow_name", ""))
 _selected_app_set.update(config.get("selected_apps", []))
@@ -2445,31 +2510,47 @@ image_upload_box = ttk.LabelFrame(
 )
 image_upload_box.grid(row=2, column=0, sticky="ew", pady=6)
 image_upload_box.columnconfigure(1, weight=1)
-ttk.Label(image_upload_box, text="Folder ảnh:").grid(row=0, column=0, sticky="w")
-local_image_entry = ttk.Entry(image_upload_box, textvariable=local_image_input_var)
-local_image_entry.grid(row=0, column=1, sticky="ew", padx=4)
-local_image_entry.drop_target_register(dnd.DND_FILES)
-local_image_entry.dnd_bind('<<Drop>>', set_local_image_path_from_drop)
+ttk.Label(image_upload_box, text="Folder Theme:").grid(row=0, column=0, sticky="nw", pady=3)
+local_image_folder_listbox = tk.Listbox(
+    image_upload_box,
+    height=3,
+    selectmode=tk.EXTENDED,
+    exportselection=False,
+)
+local_image_folder_listbox.grid(row=0, column=1, rowspan=3, sticky="nsew", padx=4)
+local_image_folder_listbox.drop_target_register(dnd.DND_FILES)
+local_image_folder_listbox.dnd_bind('<<Drop>>', set_local_image_path_from_drop)
 local_image_browse_btn = ttk.Button(
     image_upload_box,
-    text="Chọn folder...",
-    command=lambda: local_image_input_var.set(
-        filedialog.askdirectory() or local_image_input_var.get()
-    ),
+    text="Thêm folder...",
+    command=add_local_image_folder_from_dialog,
 )
-local_image_browse_btn.grid(row=0, column=2, padx=(0,4))
+local_image_browse_btn.grid(row=0, column=2, sticky="ew", padx=(0,4))
+local_image_remove_btn = ttk.Button(
+    image_upload_box,
+    text="Xóa chọn",
+    command=remove_selected_local_image_folders,
+)
+local_image_remove_btn.grid(row=1, column=2, sticky="ew", padx=(0,4), pady=2)
+local_image_clear_btn = ttk.Button(
+    image_upload_box,
+    text="Xóa hết",
+    command=clear_local_image_folders,
+)
+local_image_clear_btn.grid(row=2, column=2, sticky="ew", padx=(0,4))
 upload_image_btn = ttk.Button(
     image_upload_box,
     text="UPLOAD ẢNH",
     style="Image.TButton",
     command=upload_local_images_only,
 )
-upload_image_btn.grid(row=0, column=3, sticky="ew")
+upload_image_btn.grid(row=0, column=3, rowspan=3, sticky="nsew")
 ttk.Label(
     image_upload_box,
     textvariable=image_upload_status_var,
     foreground="#059669",
-).grid(row=1, column=0, columnspan=4, sticky="w", pady=(6,0))
+).grid(row=3, column=0, columnspan=4, sticky="w", pady=(6,0))
+refresh_local_image_folder_list()
 
 f2 = ttk.LabelFrame(left_col, text="4. Kích thước resize video", padding=10)
 f2.grid(row=3,column=0,sticky="ew",pady=6)
@@ -2656,6 +2737,16 @@ def _set_app_sync_running(is_running):
     create_app_folders_btn.config(state=state)
 
 
+def _schedule_next_app_sync():
+    global _app_sync_after_id
+    if _app_sync_after_id is not None:
+        try:
+            root.after_cancel(_app_sync_after_id)
+        except (tk.TclError, ValueError):
+            pass
+    _app_sync_after_id = root.after(60_000, lambda: sync_apps_from_drive(False))
+
+
 def _finish_app_sync(discovered, missing, show_dialog=False, created_count=0):
     global custom_links, _last_discovered_apps
     old_links = custom_links
@@ -2676,6 +2767,7 @@ def _finish_app_sync(discovered, missing, show_dialog=False, created_count=0):
     )
     _set_app_sync_running(False)
     update_summary()
+    _schedule_next_app_sync()
 
     if show_dialog:
         details = [
@@ -2693,16 +2785,26 @@ def _finish_app_sync_error(error_text, show_dialog=False):
         "Không truy cập được Drive; đang tiếp tục dùng danh sách app cache local."
     )
     _set_app_sync_running(False)
+    _schedule_next_app_sync()
     if show_dialog:
         messagebox.showerror("Đồng bộ app", error_text)
 
 
 def sync_apps_from_drive(show_dialog=False):
+    global _app_sync_after_id
+    if _app_sync_after_id is not None:
+        try:
+            root.after_cancel(_app_sync_after_id)
+        except (tk.TclError, ValueError):
+            pass
+        _app_sync_after_id = None
     if _app_sync_running:
+        _schedule_next_app_sync()
         return
     if _ui_processing:
         if show_dialog:
             messagebox.showwarning("Đồng bộ app", "Hãy chờ lượt xử lý hiện tại hoàn tất.")
+        _schedule_next_app_sync()
         return
     discovery_root = _configured_app_discovery_root()
     app_sync_status_var.set("Đang quét ứng dụng mới trên Drive...")
@@ -3078,7 +3180,10 @@ def save_all_settings(*_):
     config["drive_download_root"]=drive_download_root_var.get().strip()
     config["drive_auto_rename"]=drive_auto_rename_var.get()
     config["drive_oauth_client_file"]=drive_oauth_client_var.get().strip()
-    config["local_image_input_folder"]=local_image_input_var.get().strip()
+    config["local_image_input_folders"]=list(local_image_folders_selected)
+    config["local_image_input_folder"]=(
+        local_image_folders_selected[0] if local_image_folders_selected else ""
+    )
     config["output_naming_mode"]=output_naming_mode_var.get().strip().upper() or "OS"
     config["w2w_flow_name"]=w2w_flow_name_var.get().strip()
     config["app_discovery_root"]=app_discovery_root_var.get().strip()
@@ -3093,10 +3198,17 @@ def save_all_settings(*_):
     messagebox.showinfo("Lưu", "Đã lưu cài đặt.")
 
 def on_close():
+    global _app_sync_after_id
     if _dirty:
         ans = messagebox.askyesnocancel("Thoát", "Bạn có thay đổi chưa lưu. Lưu trước khi thoát?")
         if ans is None: return
         if ans: save_all_settings()
+    if _app_sync_after_id is not None:
+        try:
+            root.after_cancel(_app_sync_after_id)
+        except (tk.TclError, ValueError):
+            pass
+        _app_sync_after_id = None
     root.destroy()
 root.protocol("WM_DELETE_WINDOW", on_close)
 

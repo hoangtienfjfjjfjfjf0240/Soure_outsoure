@@ -35,6 +35,17 @@ Video nếu cấu hình cũ chưa có trường `thumbnail_folder`.
 
 Ví dụ upload ngày 25/08/2026, folder nguồn `D:\SK_apero` được chép thành
 `Creative Ads\Image\Input\2608\260825\SK_apero`.
+Folder nguồn phải là folder Theme, không phải folder `YYMM` hoặc `YYMMDD`.
+Nếu nguồn chứa sẵn folder ngày, tool chặn upload để tránh lồng ngày; ngày/tháng
+đích luôn được tool tự tạo theo thời điểm bắt đầu lượt upload.
+Có thể kéo-thả nhiều folder Theme cùng lúc vào danh sách hoặc bấm `Thêm folder...`
+nhiều lần. Mỗi Theme được giữ riêng trong cùng folder ngày; tool chặn folder cha/con
+được chọn trùng nhau và chặn các Theme trùng tên để tránh trộn ảnh.
+
+Danh sách app được quét nền khi mở tool và định kỳ mỗi 60 giây từ root
+`G:\Shared drives\iKame Apps - Creative\Creative Asset - MKT`. App mới đã có
+folder `Creative Ads` sẽ tự xuất hiện. Nút `Đồng bộ app` cho phép quét ngay mà không
+phải tắt/mở lại tool. Quá trình quét chạy nền để không làm lag giao diện.
 
 Upload ảnh local chỉ nhận JPG, JPEG, PNG và WEBP. Trước khi chép, tool hiển thị
 số ảnh hợp lệ, số file bị bỏ qua, app và đường dẫn đích để xác nhận. File trùng

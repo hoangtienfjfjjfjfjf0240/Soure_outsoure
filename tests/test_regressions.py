@@ -18,8 +18,12 @@ from autoresize_tool.media import (
     extract_video_thumbnail,
     image_asset_item,
     inspect_local_image_assets,
+    image_folder_from_config,
+    is_dated_folder_name,
     is_image_asset,
     thumbnail_folder_from_config,
+    validate_image_items_for_upload,
+    validate_image_source_folders,
 )
 from autoresize_tool.naming import asset_folder_name, initial_asset_metadata
 from autoresize_tool.platform_paths import (
@@ -138,6 +142,99 @@ class OutputPathTests(unittest.TestCase):
             }),
             configured,
         )
+
+    def test_image_folder_is_derived_from_video_folder(self):
+        video_folder = os.path.join("G:\\", "Apps", "Demo", "Creative Ads", "Video")
+
+        self.assertEqual(
+            image_folder_from_config({"video_folder": video_folder}),
+            os.path.join("G:\\", "Apps", "Demo", "Creative Ads", "Image", "Input"),
+        )
+
+    def test_direct_drive_image_reports_dated_root_not_file_as_folder(self):
+        with tempfile.TemporaryDirectory() as root:
+            source = os.path.join(root, "source.png")
+            destination_root = os.path.join(root, "destination")
+            with open(source, "wb") as handle:
+                handle.write(b"image")
+
+            copied_dirs, copied_files = copy_image_assets(
+                [image_asset_item(source, "source.png")],
+                destination_root,
+            )
+
+            self.assertEqual(copied_dirs, [destination_root])
+            self.assertEqual(copied_files, [os.path.join(destination_root, "source.png")])
+
+    def test_valid_date_folder_names_are_detected(self):
+        self.assertTrue(is_dated_folder_name("2609"))
+        self.assertTrue(is_dated_folder_name("260907"))
+        self.assertFalse(is_dated_folder_name("2613"))
+        self.assertFalse(is_dated_folder_name("260931"))
+        self.assertFalse(is_dated_folder_name("Theme2609"))
+
+    def test_image_upload_rejects_nested_month_or_day_folders(self):
+        with tempfile.TemporaryDirectory() as root:
+            source = os.path.join(root, "banner.png")
+            with open(source, "wb") as handle:
+                handle.write(b"image")
+            items = [image_asset_item(
+                source,
+                "banner.png",
+                os.path.join("2609", "260907", "Theme_A"),
+            )]
+
+            with self.assertRaisesRegex(ValueError, "folder Theme"):
+                validate_image_items_for_upload(items)
+
+    def test_image_upload_accepts_theme_folder_and_subfolders(self):
+        with tempfile.TemporaryDirectory() as root:
+            source = os.path.join(root, "banner.png")
+            with open(source, "wb") as handle:
+                handle.write(b"image")
+            items = [image_asset_item(
+                source,
+                "banner.png",
+                os.path.join("Theme_A", "Static", "VN"),
+            )]
+
+            self.assertTrue(validate_image_items_for_upload(items))
+
+    def test_multi_theme_folder_selection_is_valid(self):
+        with tempfile.TemporaryDirectory() as root:
+            first = os.path.join(root, "Theme_A")
+            second = os.path.join(root, "Theme_B")
+            os.makedirs(first)
+            os.makedirs(second)
+
+            self.assertTrue(validate_image_source_folders([first, second]))
+
+    def test_multi_theme_selection_rejects_duplicate_names(self):
+        with tempfile.TemporaryDirectory() as root:
+            first = os.path.join(root, "Batch_A", "Theme")
+            second = os.path.join(root, "Batch_B", "Theme")
+            os.makedirs(first)
+            os.makedirs(second)
+
+            with self.assertRaisesRegex(ValueError, "trùng tên"):
+                validate_image_source_folders([first, second])
+
+    def test_multi_theme_selection_rejects_parent_and_child(self):
+        with tempfile.TemporaryDirectory() as root:
+            parent = os.path.join(root, "Theme_A")
+            child = os.path.join(parent, "Static")
+            os.makedirs(child)
+
+            with self.assertRaisesRegex(ValueError, "folder cha"):
+                validate_image_source_folders([parent, child])
+
+    def test_multi_theme_selection_rejects_date_folder(self):
+        with tempfile.TemporaryDirectory() as root:
+            dated = os.path.join(root, "260907")
+            os.makedirs(dated)
+
+            with self.assertRaisesRegex(ValueError, "folder ngày tháng"):
+                validate_image_source_folders([dated])
 
     def test_flat_thumbnail_copy_preserves_existing_file(self):
         with tempfile.TemporaryDirectory() as root:
@@ -263,7 +360,6 @@ class AppTargetTests(unittest.TestCase):
     def test_unknown_selected_app_is_rejected(self):
         with self.assertRaises(ValueError):
             build_app_target_snapshot({"App_A": {}}, ["Deleted_App"])
-
 
 class AppDiscoveryTests(unittest.TestCase):
     def test_discovery_adds_only_direct_apps_with_creative_ads(self):
